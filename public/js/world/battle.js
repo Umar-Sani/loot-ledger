@@ -69,6 +69,7 @@ export class Battle extends Arena {
 
   // In a horde, every enemy has a row that can be clicked.
   enemyPanel() {
+    this.rows = null; // forget the rows of the last horde
     if (this.enemies.length === 1) return super.enemyPanel();
     this.rows = this.enemies.map((enemy, i) => el('button', { type: 'button', class: 'enemy-row', onclick: () => this.aim(i) },
       el('strong', {}, enemy.name), enemy.bar));

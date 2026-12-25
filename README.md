@@ -2,11 +2,15 @@
 
 An isometric 3D RPG with a player marketplace, built with **PostgreSQL and MongoDB** for an Advanced Database Management Systems course.
 
-Players walk around an open world, fight monsters in turn-based battles, win gold and items, and trade the items with each other at the marketplace in town. PostgreSQL records **who owns what**. MongoDB records **what things are** and **what happened in battle**.
+Players walk around a generated open world, fight monsters and hordes in turn-based battles, duel each other, win gold and items, and trade the items at the marketplace in town. PostgreSQL records **who owns what**. MongoDB records **what things are** and **what happened in battle**.
 
-![The Goblin Meadow](docs/screenshots/world.jpg)
+![The desert, one of seven areas](docs/screenshots/world.jpg)
 
-![The Query Lich attacks with a real SQL query](docs/screenshots/boss.jpg)
+![Fighting the Query Lich, whose attacks are real SQL queries](docs/screenshots/boss.jpg)
+
+| A horde | A duel between two players |
+|---|---|
+| ![Two Sand Wasps](docs/screenshots/horde.jpg) | ![Aria and Borin in a duel](docs/screenshots/duel.jpg) |
 
 | Inventory | Marketplace |
 |---|---|
@@ -16,7 +20,10 @@ Players walk around an open world, fight monsters in turn-based battles, win gol
 
 ## Fighting
 
-- **You see the enemy's next move.** Defend against a special attack to block 75% of it and strike back at full strength. Defending against a normal attack blocks 40% and strikes back weakly.
+- **Block and potions are extras.** Switch them on together with an attack: they do not use up your turn. Block stops one hit completely, lasts one round and takes 3 rounds to recharge. You never see what the enemy will do next, so choosing the moment is the skill.
+- **Hordes** are groups of 2 to 4 weaker enemies. Click one to choose your target.
+- **Seven areas**, each with its own monsters and a boss. The map is generated from one seed, so it is the same for every player.
+- **Duels:** challenge another player from the menu. You both choose in secret, and then the round plays out. No gold or items are at stake.
 - **Weapons:** melee weapons do 10% more damage. Ranged weapons cannot be dodged and hit flying enemies harder. Magic ignores half of the enemy's defense.
 - **Skills** are strong attacks that need a few turns to recharge. The Ancient Dragon and the Query Lich each drop their own skill the first time you beat them.
 - **Enemies** can dodge, raise their guard or drink potions, depending on the monster.
@@ -36,7 +43,7 @@ npm start
 
 Open <http://localhost:3000>. To log in as a demo player, use the names and password in [scripts/seed.js](scripts/seed.js).
 
-To play as two people on one computer, open a second, private browser window. The two windows then have separate logins. You do not see each other walking around; players meet through the marketplace and leaderboard.
+To play as two people on one computer, open <http://localhost:3000> in one window and <http://127.0.0.1:3000> in another. It is the same game, but the browser keeps a separate login for each address. (A private window works too.) Place the windows side by side, because browsers pause hidden tabs. You do not see each other walking around; players meet through duels, the marketplace and the leaderboard.
 
 ### Commands
 
@@ -63,6 +70,7 @@ The demo and benchmark commands use temporary databases and do not touch the gam
 | `gold_ledger`, `battle_results`, `item_enhancements` | `spawn_points`: where each monster lives |
 | | `defeated_spawns`: monsters waiting to return, removed by a TTL index |
 | | `player_state`: position and settings |
+| | `duels`: one document per duel, with both fighters and every round |
 
 They are linked by `template_id` (an item's description) and `battle_id` (a battle's result). Foreign keys cannot cross databases, so the application handles these links.
 
@@ -81,6 +89,7 @@ They are linked by `template_id` (an item's description) and `battle_id` (a batt
 | Search, filters and pages | `searchListings` in [market.js](server/services/market.js) |
 | MongoDB validation, unique and TTL indexes | [db/mongo/setup.js](db/mongo/setup.js) |
 | Aggregation pipelines | [analytics.js](server/services/analytics.js) |
+| Two players changing one document safely | `choose` and `moveOn` in [duels.js](server/services/duels.js) |
 | Consistency across both databases | `settleBattle` in [battles.js](server/services/battles.js) |
 
 ## Folder structure
@@ -116,6 +125,7 @@ docs/          study guide, demo script, benchmark results, screenshots
 - It is designed to run on one computer for a course demo, not on the public internet: there is no HTTPS or limit on login attempts.
 - Logins are kept in memory, so restarting the server logs everyone out.
 - The server checks every fight and trade, but it trusts the browser about where the hero is standing.
+- Who is online is also kept in memory, so duels need all players on the same server.
 - If the server crashes at the exact moment between using a potion and saving the turn, that potion is lost.
 
 ## Credits

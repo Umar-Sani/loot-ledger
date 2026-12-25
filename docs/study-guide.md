@@ -50,7 +50,8 @@ No transaction covers both databases here, so the order matters:
 
 ## 6. The open world: `server/services/world.js`
 
-- **Why is only part of the world in the database?** Trees and houses never change, so they are in the code (`public/js/world/map.js`). Monsters' homes, defeated monsters and each player's position and settings are data, so they are in MongoDB.
+- **Why is only part of the world in the database?** The land, trees and houses are the same for everyone and never change, so code creates them from one seed (`public/js/world/worldgen.js`). The same seed always gives the same map. Monsters' homes, defeated monsters and each player's position and settings are data, so they are in MongoDB.
+- **How do the spawn points get into MongoDB?** `npm run setup` runs the generator and saves its spawn points. The browser runs the same generator to draw the map, so both agree.
 - **How does a monster come back?** Winning adds a `defeated_spawns` document with an `expiresAt` time. A **TTL index** deletes it after that time. MongoDB only cleans up about once a minute, so the code also compares the time itself.
 - **What stops one win from being recorded twice?** A unique index on `(userId, spawnId)`.
 - **Why is each player's world separate?** `defeated_spawns` stores the `userId`, so your victory does not take the monster from someone else.
@@ -87,6 +88,22 @@ Compare it with `docs/benchmark-results.md`.
 - **Why not index every column?** Each index takes space and slows down inserts and updates.
 - **Why `(buyer_id, traded_at DESC)` together?** The index finds the buyer's trades and already has them in date order, so no sorting is needed.
 - **View or materialized view?** A view runs its query each time. A materialized view stores the result: faster, but out of date until refreshed.
+
+## 11. Duels between players: `server/services/duels.js`
+
+A duel is one document in the `duels` collection. It holds both fighters, their choices for this round and all past rounds.
+
+1. A player challenges another: `status: 'invited'`.
+2. The other accepts. Both players' stats are copied into the document: `status: 'active'`.
+3. Each choice is saved on its own. When both are in, the round is calculated and `turnNo` goes up by one.
+4. When someone falls, leaves or takes too long: `status: 'finished'`.
+
+- **What if both choose at the same moment?** Both requests may try to play the round. Each update asks for the `turnNo` it read, so only one succeeds. This is the same optimistic concurrency as in a battle turn.
+- **What stops a player from being in two duels?** A partial unique index on `players`. That field is a list, so MongoDB checks each player in it.
+- **How do the choices stay secret?** `viewOf` only tells you *that* your opponent has chosen, never *what*.
+- **Why copy the stats?** The duel stays fair when someone changes gear halfway, and the document still shows how the fight happened.
+- **Why is PostgreSQL not changed?** Nothing is at stake, so no gold or items move.
+- **What happens to invitations nobody answers?** A TTL index deletes them after about two minutes. It is also partial, so finished duels are kept.
 
 ## Terms to know
 
