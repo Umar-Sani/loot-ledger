@@ -42,7 +42,7 @@ export class Battle {
     this.engine.scene.add(arena, hero.root, monster.root);
     this.engine.focus.copy(CENTER).setY(1.1);
     this.engine.view = 9;
-    this.engine.wantedView = Math.max(4.4, info._id === 'dragon' ? 5.4 : 0);
+    this.engine.wantedView = info._id === 'dragon' ? 4.6 : 3.7;
 
     this.sound.battle = true;
     this.drawPanel(player);
@@ -247,7 +247,7 @@ export class Battle {
       const aim = HERO_AT.clone().setY(0.9).sub(mouth).multiplyScalar(2.1);
       let struck = false;
       await engine.tween(0.95, (t) => {
-        effects.burst(mouth, { count: 7, colors: ['#ff5a1f', '#ff9d2e', '#ffe08a'], speed: 1.5, up: 0.4, gravity: -1, life: 0.65, size: 0.55, aim, drag: 0.6 });
+        effects.burst(mouth, { count: 7, colors: ['#ff5a1f', '#ff9d2e', '#ffe08a'], speed: 1.5, up: 0.4, gravity: -1, life: 0.65, size: 0.7, glow: 0.6, aim, drag: 0.6 });
         if (t > 0.5 && !struck) {
           struck = true;
           strike();

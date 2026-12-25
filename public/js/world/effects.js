@@ -5,6 +5,14 @@ import { el } from '../ui.js';
 const MAX = 1400;
 const random = (min, max) => min + Math.random() * (max - min);
 
+// A curved blade shape: thick in the middle and pointed at both ends.
+function crescent() {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, 1.15, 0, 2.4, false);
+  shape.absarc(-0.1, -0.16, 1, 2.35, 0.1, true);
+  return new THREE.ShapeGeometry(shape, 20);
+}
+
 export class Effects {
   constructor(engine) {
     this.engine = engine;
@@ -40,8 +48,8 @@ export class Effects {
   }
 
   // Throws out particles. `aim` sends them in a direction instead of everywhere.
-  burst(at, { count = 20, colors = ['#ffd36b'], speed = 4, up = 2, gravity = 9, life = 0.7, size = 0.22,
-    spread = 0.1, glow = 1, aim = null, drag = 1.5 } = {}) {
+  burst(at, { count = 20, colors = ['#ffd36b'], speed = 4, up = 2, gravity = 9, life = 0.7, size = 0.3,
+    spread = 0.1, glow = 0.45, aim = null, drag = 1.5 } = {}) {
     for (let i = 0; i < count && this.live.length < MAX; i += 1) {
       const velocity = new THREE.Vector3(random(-1, 1), random(-1, 1), random(-1, 1)).normalize()
         .multiplyScalar(speed * random(0.3, 1));
@@ -56,9 +64,9 @@ export class Effects {
   }
 
   // A flat shape that grows and fades, used for slashes and shockwaves.
-  async flare(geometry, at, { color, seconds, from, to, turn = 0, tilt = null, additive = true }) {
+  async flare(geometry, at, { color, seconds, from, to, turn = 0, tilt = null }) {
     const material = new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false,
-      side: THREE.DoubleSide, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+      depthTest: false, side: THREE.DoubleSide, toneMapped: false });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.copy(at);
     mesh.renderOrder = 9;
@@ -79,8 +87,7 @@ export class Effects {
   slash(at, color = '#fff4cf', size = 1) {
     const tilt = this.engine.camera.quaternion.clone()
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), random(0.2, 1.4)));
-    this.flare(new THREE.RingGeometry(0.75, 1.1, 24, 1, 0, 2.3), at,
-      { color, seconds: 0.26, from: 0.6 * size, to: 1.35 * size, turn: -2.4, tilt });
+    this.flare(crescent(), at, { color, seconds: 0.32, from: 0.7 * size, to: 1.4 * size, turn: -2.4, tilt });
   }
 
   shockwave(at, color = '#ffd9a0', size = 3) {
