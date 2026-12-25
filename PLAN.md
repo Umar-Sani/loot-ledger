@@ -1,4 +1,4 @@
-# RPG Marketplace: Project Plan
+# LootLedger: Project Plan
 
 A small web game. Players fight monsters in turn-based battles, win gold and items, and trade items with each other. The game is deliberately simple so the effort goes into the databases.
 
@@ -40,7 +40,7 @@ A small web game. Players fight monsters in turn-based battles, win gold and ite
 | `listings` | id, item_id, seller_id, price, status, created_at, closed_at | price > 0; only one active listing per item |
 | `trades` | id, listing_id, item_id, buyer_id, seller_id, price, traded_at | listing_id unique; buyer is not seller |
 | `gold_ledger` | id, user_id, delta, balance_after, reason, created_at | written only by a trigger |
-| `battle_rewards` | battle_id, user_id, gold, xp, granted_at | battle_id is the primary key, so a battle pays once |
+| `battle_results` | battle_id, user_id, result, gold, xp, settled_at | battle_id is the primary key, so a battle counts once |
 
 ```mermaid
 erDiagram
@@ -48,7 +48,7 @@ erDiagram
     users ||--|| wallets : has
     users ||--o{ item_instances : owns
     users ||--o{ gold_ledger : records
-    users ||--o{ battle_rewards : earns
+    users ||--o{ battle_results : earns
     users ||--o{ listings : sells
     users ||--o{ trades : "buys or sells"
     item_instances ||--o{ listings : "listed as"
@@ -86,7 +86,7 @@ Used potions are marked with `consumed_at` rather than deleted, so trade history
 { _id: ObjectId, userId: 1, monsterId: "goblin", status: "active", // active | won | lost
   playerHp: 82, monsterHp: 15, turnNo: 2,
   turns: [{ n: 1, action: "attack", dealt: 12, taken: 8 }, { n: 2, action: "defend", dealt: 0, taken: 4 }],
-  reward: null, rewardGranted: false, startedAt: ISODate }
+  reward: null, settled: false, startedAt: ISODate }
 ```
 
 Schema validation will require the essential fields. Battles are short, so the embedded `turns` array stays small.
@@ -111,8 +111,8 @@ A potion is marked used in PostgreSQL before the battle is updated in MongoDB. I
 ### Paying battle rewards (across both databases)
 No single transaction covers both databases, so the steps are safe to repeat:
 1. MongoDB: mark the battle `won` and store the chosen reward.
-2. PostgreSQL, in one transaction: insert into `battle_rewards`; if the row is new, add the gold, XP and loot.
-3. MongoDB: set `rewardGranted: true`.
+2. PostgreSQL, in one transaction: insert into `battle_results`; if the row is new, add the gold, XP and loot.
+3. MongoDB: set `settled: true`.
 
 If the server stops partway, a startup check retries unfinished rewards. The `battle_id` primary key prevents double payment.
 

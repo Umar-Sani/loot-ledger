@@ -19,4 +19,14 @@ if (!existsSync(envFile)) {
 console.log('Starting PostgreSQL...');
 execFileSync('docker', ['compose', 'up', '-d', '--wait'], { cwd: root, stdio: 'inherit' });
 
-console.log('Setup complete');
+// Imported late because config.js needs the .env file created above.
+const { config } = await import('../server/config.js');
+const { prepareDatabases } = await import('./databases.js');
+const reset = process.argv.includes('--reset');
+
+console.log(reset ? 'Deleting and rebuilding game data...' : 'Creating tables and game data...');
+await prepareDatabases({
+  postgresName: config.postgres.database, mongoName: config.mongo.database, reset,
+});
+
+console.log('Setup complete. Start the game with "npm start".');
