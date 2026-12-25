@@ -74,6 +74,8 @@ export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
     try {
       updated.levelsGained = await settleBattle(updated);
       updated.settled = true;
+      updated.lootNames = (await itemTemplates.find({ _id: { $in: updated.reward.loot } }).toArray())
+        .map((item) => item.name);
     } catch (error) {
       // The result is safe in MongoDB, and settlePending() will retry it.
       console.error(`Could not settle battle ${battleId}, will retry:`, error.message);

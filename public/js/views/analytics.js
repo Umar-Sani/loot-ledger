@@ -8,15 +8,18 @@ const actionNames = { attack: 'Attack', defend: 'Defend', potion: 'Potion' };
 const section = (title, columns, rows, rowClass) => el('section', { class: 'sheet' }, el('h2', {}, title),
   rows.length ? table(columns, rows, rowClass) : el('p', { class: 'faded' }, 'No data yet.'));
 
-export async function analyticsView({ player }) {
-  const [leaderboard, data] = await Promise.all([api('GET', '/leaderboard'), api('GET', '/analytics')]);
-  return el('div', {},
-    section('Leaderboard', [
+export async function leaderboardView({ player }) {
+  const leaderboard = await api('GET', '/leaderboard');
+  return section('Leaderboard', [
       number('Rank', 'rank'), { label: 'Character', value: (row) => row.name },
       number('Level', 'level'), number('XP', 'xp'), number('Wins', 'wins'), number('Losses', 'losses'),
     ], leaderboard.map((row) => ({ ...row, rank: Number(row.rank) })),
-    (row) => (row.user_id === player.user_id ? 'mine' : '')),
-    el('div', { class: 'columns' },
+    (row) => (row.user_id === player.user_id ? 'mine' : ''));
+}
+
+export async function analyticsView() {
+  const data = await api('GET', '/analytics');
+  return el('div', { class: 'columns' },
       section('Deadliest monsters', [
         { label: 'Monster', value: (row) => row.name }, number('Battles', 'battles'),
         number('Players defeated', 'playersDefeated'),
@@ -33,5 +36,5 @@ export async function analyticsView({ player }) {
       ], data.prices),
       section('Latest sales', [
         itemName, number('Price', 'price'), number('Average of last 5', 'moving_average'),
-      ], data.sales)));
+      ], data.sales));
 }

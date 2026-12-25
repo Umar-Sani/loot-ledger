@@ -1,55 +1,114 @@
+// The marketplace panel: Buy, Sell, My listings and History.
 import { api } from '../api.js';
 import { actionButton, el, gold, itemHeading, showMessage, table } from '../ui.js';
 
-export async function marketView({ player, refresh }) {
-  const [listings, trades] = await Promise.all([api('GET', '/listings'), api('GET', '/trades')]);
+// Kept while the panel redraws, so buying an item does not clear the search.
+const filters = { search: '', type: '', rarity: '', sort: 'newest', page: 1 };
 
-  const buy = (listing) => actionButton('Buy', async () => {
-    try {
-      await api('POST', `/listings/${listing.listing_id}/buy`);
-      showMessage(`You bought ${listing.template.name}`);
-    } finally {
-      await refresh(); // also after a failure, so sold items disappear
-    }
-  }, { disabled: player.gold < listing.price });
+const options = (list, selected) => list.map(([value, label]) => el('option', { value, selected: value === selected }, label));
 
-  const cancel = (listing) => actionButton('Cancel listing', async () => {
-    try {
-      await api('DELETE', `/listings/${listing.listing_id}`);
-    } finally {
-      await refresh();
-    }
-  }, { class: 'quiet' });
-
-  const cards = el('div', { class: 'cards' });
-  const drawCards = (type) => {
-    const shown = listings.filter((listing) => !type || listing.template.type === type);
-    cards.replaceChildren(...shown.map((listing) => {
-      const mine = listing.seller_name === player.username;
-      return el('article', { class: 'card' }, itemHeading(listing.template),
-        el('div', { class: 'gold' }, gold(listing.price)),
-        el('div', { class: 'small faded' }, mine ? 'Your listing' : `Seller: ${listing.seller_name}`,
-          listing.times_sold ? `. Usually ${gold(listing.average_price)}.` : ''),
-        el('div', { class: 'actions' }, mine ? cancel(listing) : buy(listing),
-          !mine && player.gold < listing.price && el('span', { class: 'small faded' }, 'Not enough gold')));
-    }));
-    if (!shown.length) cards.replaceChildren(el('p', {}, 'Nothing for sale here. List an item from your inventory.'));
-  };
-  drawCards('');
-
-  const filter = el('select', { 'aria-label': 'Item type', style: 'width:auto', onchange: () => drawCards(filter.value) },
-    [['', 'All items'], ['weapon', 'Weapons'], ['armor', 'Armor'], ['potion', 'Potions']]
-      .map(([value, label]) => el('option', { value }, label)));
-
-  return el('div', {},
-    el('div', { class: 'actions', style: 'margin-bottom:1rem' }, filter,
-      actionButton('Refresh', refresh, { class: 'quiet' })),
-    cards,
-    el('section', { class: 'sheet', style: 'margin-top:1.5rem' }, el('h2', {}, 'Your recent trades'),
-      trades.length === 0 ? el('p', { class: 'faded' }, 'You have not traded yet.') : table([
-        { label: 'Trade', value: (trade) => trade.side },
-        { label: 'Item', value: (trade) => trade.template.name },
-        { label: 'Player', value: (trade) => trade.other_player },
-        { label: 'Price', number: true, value: (trade) => trade.price.toLocaleString() },
-      ], trades)));
+// "12% below the usual price" helps players judge a listing.
+function comparePrice({ price, average_price: average, times_sold: sold }) {
+  if (!sold) return el('div', { class: 'small faded' }, 'Never sold before');
+  const difference = Math.round((price / average - 1) * 100);
+  if (Math.abs(difference) < 3) return el('div', { class: 'small faded' }, 'About the usual price');
+  return el('div', { class: `small ${difference < 0 ? 'credit' : 'debit'}` },
+    `${Math.abs(difference)}% ${difference < 0 ? 'below' : 'above'} the usual ${gold(average)}`);
 }
+
+async function buyView({ player, playerChanged }) {
+  const results = el('div', { 'aria-live': 'polite' });
+  let latest = 0;
+
+  async function update(changes = {}) {
+    Object.assign(filters, { page: 1 }, changes);
+    const request = ++latest;
+    const { listings, total, page, pages } = await api('GET', `/listings?${new URLSearchParams(filters)}`);
+    if (request !== latest) return; // a newer search has started
+    if (page > pages) {
+      await update({ page: pages });
+      return;
+    }
+    const { gold: money } = await api('GET', '/me');
+    const card = (listing) => el('article', { class: 'card' }, itemHeading(listing.template),
+      el('div', { class: 'gold' }, gold(listing.price)), comparePrice(listing),
+      el('div', { class: 'small faded' }, listing.seller_name === player.username ? 'Your listing' : `Seller: ${listing.seller_name}`),
+      listing.seller_name !== player.username && el('div', { class: 'actions' }, actionButton('Buy', async () => {
+        try {
+          await api('POST', `/listings/${listing.listing_id}/buy`);
+          showMessage(`You bought ${listing.template.name}`);
+        } finally {
+          await playerChanged();
+          await update({ page: filters.page }); // also after a failure, so sold items disappear
+        }
+      }, { disabled: money < listing.price }), money < listing.price && el('span', { class: 'small faded' }, 'Not enough gold')));
+    results.replaceChildren(
+      el('p', { class: 'small faded' }, `${total} ${total === 1 ? 'listing' : 'listings'}. You have ${gold(money)}.`),
+      total ? el('div', { class: 'cards' }, listings.map(card)) : el('p', {}, 'Nothing matches. Try a different search.'),
+      pages > 1 && el('div', { class: 'actions pages' },
+        actionButton('Previous', () => update({ page: page - 1 }), { class: 'quiet', disabled: page === 1 }),
+        el('span', {}, `Page ${page} of ${pages}`),
+        actionButton('Next', () => update({ page: page + 1 }), { class: 'quiet', disabled: page === pages })) || '');
+  }
+
+  const run = (changes) => update(changes).catch((error) => showMessage(error.message, true));
+  let typing;
+  const select = (label, key, list) => el('select', { 'aria-label': label,
+    onchange: (event) => run({ [key]: event.target.value }) }, options(list, filters[key]));
+  const controls = el('div', { class: 'filters' },
+    el('input', { type: 'search', placeholder: 'Search items', 'aria-label': 'Search items', value: filters.search, maxlength: 50,
+      oninput: (event) => {
+        clearTimeout(typing);
+        typing = setTimeout(() => run({ search: event.target.value }), 250);
+      } }),
+    select('Type', 'type', [['', 'All types'], ['weapon', 'Weapons'], ['armor', 'Armor'], ['potion', 'Potions']]),
+    select('Rarity', 'rarity', [['', 'All rarities'], ['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['legendary', 'Legendary']]),
+    select('Sort by', 'sort', [['newest', 'Newest first'], ['cheapest', 'Cheapest first'], ['priciest', 'Most expensive first']]));
+  await update({ page: filters.page });
+  return el('div', {}, controls, results);
+}
+
+async function sellView({ refresh }) {
+  const items = (await api('GET', '/inventory')).filter((item) => !item.equipped_slot && !item.listing_id);
+  if (!items.length) return el('p', {}, 'You have nothing to sell. Equipped items must be unequipped first.');
+  return el('div', { class: 'cards' }, items.map((item) => {
+    const price = el('input', { type: 'number', min: 1, max: 1000000, step: 1, required: true, class: 'price-input',
+      placeholder: 'Price', 'aria-label': `Price for ${item.template.name}` });
+    return el('article', { class: 'card' }, itemHeading(item.template),
+      el('div', { class: 'sell' }, price, actionButton('Sell', async () => {
+        await api('POST', '/listings', { itemId: item.id, price: Number(price.value) });
+        showMessage(`${item.template.name} is now for sale`);
+        await refresh();
+      })));
+  }));
+}
+
+async function mineView({ refresh }) {
+  const pages = [await api('GET', '/listings?mine=1')];
+  while (pages.length < pages[0].pages) pages.push(await api('GET', `/listings?mine=1&page=${pages.length + 1}`));
+  const listings = pages.flatMap((page) => page.listings);
+  if (!listings.length) return el('p', {}, 'You are not selling anything. Open the Sell tab to list an item.');
+  return el('div', { class: 'cards' }, listings.map((listing) => el('article', { class: 'card' },
+    itemHeading(listing.template), el('div', { class: 'gold' }, gold(listing.price)), comparePrice(listing),
+    el('div', { class: 'actions' }, actionButton('Cancel listing', async () => {
+      try {
+        await api('DELETE', `/listings/${listing.listing_id}`);
+      } finally {
+        await refresh();
+      }
+    }, { class: 'quiet' })))));
+}
+
+async function historyView() {
+  const trades = await api('GET', '/trades');
+  if (!trades.length) return el('p', {}, 'You have not traded yet.');
+  return el('section', { class: 'sheet' }, table([
+    { label: 'Trade', value: (trade) => trade.side },
+    { label: 'Item', value: (trade) => trade.template.name },
+    { label: 'Player', value: (trade) => trade.other_player },
+    { label: 'Date', value: (trade) => new Date(trade.traded_at).toLocaleDateString() },
+    { label: 'Price', number: true, value: (trade) => trade.price.toLocaleString() },
+  ], trades));
+}
+
+export const marketTabs = { Buy: buyView, Sell: sellView, 'My listings': mineView, History: historyView };

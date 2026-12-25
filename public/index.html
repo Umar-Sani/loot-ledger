@@ -6,15 +6,29 @@
   <title>LootLedger</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
   <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }
+  </script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <header id="header" hidden>
-    <strong class="brand">LootLedger</strong>
-    <nav id="tabs" aria-label="Screens"></nav>
-    <div class="account"><span id="gold" class="gold"></span><button id="logout" class="quiet">Log out</button></div>
-  </header>
-  <main id="screen"></main>
+  <canvas id="world" aria-label="The game world"></canvas>
+  <div id="labels" hidden></div>
+  <div id="floaters" aria-hidden="true"></div>
+
+  <div id="hud" hidden>
+    <div id="status" class="hud-box"></div>
+    <div class="hud-right">
+      <canvas id="minimap" width="150" height="150" aria-label="Map"></canvas>
+      <div id="hud-buttons" class="actions"></div>
+    </div>
+    <div id="area" role="status"></div>
+    <div id="prompt"></div>
+  </div>
+  <div id="battle" hidden></div>
+  <div id="title"><h1>LootLedger</h1><div id="title-content"><div class="bar xp loading"><div style="width:0"></div></div></div></div>
+  <div id="panel" hidden></div>
+  <div id="fade"></div>
   <div id="message" role="status" aria-live="polite"></div>
 </body>
 </html>

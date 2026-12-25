@@ -11,16 +11,7 @@ h1, h2, h3, .brand { font-family: Constantia, Georgia, serif; line-height: 1.2; 
 h1 { margin: 0 0 1rem; font-size: 2rem; } h2 { margin: 0 0 .75rem; font-size: 1.3rem; } h3 { margin: 0; font-size: 1.1rem; }
 p { margin: 0 0 .75rem; }
 
-header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding: .6rem 1.5rem; background: var(--cover); color: #fff; }
-.brand { font-size: 1.35rem; }
-nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
-nav button { background: none; color: #d5e5d8; border-color: transparent; }
-nav button[aria-current] { background: #ffffff1f; color: #fff; }
-.account { display: flex; align-items: center; gap: 1rem; }
 .gold { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-header .gold { color: var(--brass); }
-main { max-width: 1080px; margin: 0 auto; padding: 1.75rem 1.5rem 5rem; }
-
 button { font: inherit; font-weight: 600; padding: .4rem .9rem; border: 1px solid var(--cover); border-radius: 4px; background: var(--cover); color: #fff; cursor: pointer; }
 button:hover:not(:disabled) { filter: brightness(1.2); }
 button:disabled { opacity: .45; cursor: not-allowed; }
@@ -53,14 +44,65 @@ tr.mine { background: #e2b84c40; font-weight: 600; }
 .bar > div { height: 100%; background: var(--credit); transition: width .3s; }
 .bar.enemy > div { background: var(--debit); } .bar.xp > div { background: var(--brass); }
 
-.intro { max-width: 420px; margin: 8vh auto 0; }
-.intro h1 { font-size: 3rem; margin-bottom: .25rem; }
-.arena { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.25rem; }
-.portrait { font-size: 4rem; line-height: 1.1; }
-.log { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
-.log li { padding: .4rem 0; border-bottom: 1px solid var(--rule); }
 
-#message { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: .7rem 1.2rem; border-radius: 4px; background: var(--ink); color: #fff; }
+/* The 3D world fills the page, and everything else floats above it. */
+html, body { height: 100%; overflow: hidden; background: #223a2b; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#labels, #floaters { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.label, .floater { position: absolute; top: 0; left: 0; white-space: nowrap; }
+.label { padding: .1rem .55rem; border-radius: 3px; background: #17301fd9; color: #fff; font-size: .85rem; font-weight: 600; }
+.label.monster { background: #7c2219e6; }
+.floater { font: 800 2rem Constantia, Georgia, serif; color: #fff; -webkit-text-stroke: 5px #17301f; paint-order: stroke fill; }
+.floater.critical { font-size: 3.1rem; color: #ffd257; } .floater.heal { color: #8dffb0; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; padding: 1rem; }
+#hud > * { position: absolute; } #hud button, .hud-box { pointer-events: auto; }
+.hud-box { top: 1rem; left: 1rem; width: 230px; padding: .7rem .9rem; border-radius: 6px; background: var(--sheet); border: 1px solid var(--rule); }
+.status-name { display: flex; justify-content: space-between; } .status-name strong { font-family: Constantia, Georgia, serif; font-size: 1.15rem; }
+.hud-box .gold { margin-top: .35rem; color: #7d5a08; }
+.hud-right { top: 1rem; right: 1rem; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+#minimap { border-radius: 50%; border: 4px solid var(--cover); background: #35552f; }
+#area { top: 17%; left: 50%; transform: translateX(-50%); text-align: center; color: #fff; text-shadow: 0 2px 8px #000a; opacity: 0; }
+#area strong { display: block; font: 700 2.6rem Constantia, Georgia, serif; }
+#area.show { animation: announce 3.2s ease both; }
+@keyframes announce { 12%, 75% { opacity: 1; } 100% { opacity: 0; } }
+#prompt { bottom: 14%; left: 50%; transform: translateX(-50%); }
+
+#battle { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; padding: 1rem; }
+#battle button { pointer-events: auto; }
+.fighters { display: flex; justify-content: space-between; gap: 1rem; }
+.fighter { width: min(340px, 48%); padding: .7rem .9rem; border-radius: 6px; background: var(--sheet); }
+.fighter h2 { margin-bottom: .3rem; }
+.turn-text { margin: 1rem auto auto; font: 700 1.7rem Constantia, Georgia, serif; color: #fff; text-shadow: 0 2px 8px #000c; }
+.battle-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; min-height: 3.2rem; }
+.battle-actions > button { padding: .7rem 1.5rem; font-size: 1.05rem; } .battle-actions > button.quiet { background: var(--sheet); }
+.result { width: min(420px, 100%); padding: 1.25rem; border-radius: 6px; background: var(--sheet); pointer-events: auto; }
+.loot { margin: 0 0 .75rem; padding-left: 1.2rem; font-weight: 600; }
+
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 1.25rem; padding: 1.5rem clamp(1.5rem, 8vw, 7rem); background: linear-gradient(90deg, #10251af0, #10251a99 45%, #10251a00 75%); }
+#title h1 { margin: 0; color: #fff; font-size: clamp(3rem, 9vw, 5.5rem); }
+#title-content { width: min(340px, 100%); } #title-content .sheet { margin: 0; }
+.title-menu { display: flex; flex-direction: column; gap: .7rem; color: #fff; } .title-menu p { margin: 0; }
+.title-menu button { padding: .7rem 1rem; font-size: 1.1rem; border-color: #ffffff80; } .title-menu button:first-of-type { background: var(--brass); color: var(--ink); border-color: var(--brass); }
+
+#panel { position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem; background: #0d1f15a6; }
+.book { display: flex; flex-direction: column; width: min(1040px, 100%); height: min(760px, 100%); border-radius: 8px; overflow: hidden; background: var(--page); }
+.book header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.1rem; padding: .7rem 1.1rem; background: var(--cover); color: #fff; }
+.book header h1 { margin: 0; font-size: 1.4rem; } .book header .gold { color: var(--brass); }
+.book nav { display: flex; flex-wrap: wrap; gap: .2rem; flex: 1; } .book nav button { background: none; color: #d5e5d8; border-color: transparent; }
+.book nav button[aria-current] { background: #ffffff24; color: #fff; } .book .close { margin-left: auto; }
+.panel-body { flex: 1; overflow-y: auto; padding: 1.1rem; } .book footer { padding: .7rem 1.1rem; border-top: 1px solid var(--rule); }
+.filters { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: .6rem; margin-bottom: .8rem; }
+.pages { justify-content: center; margin-top: 1rem; } .card.equipped { border: 2px solid var(--cover); }
+.check { display: flex; align-items: center; gap: .6rem; } .check input, input[type=range] { width: auto; accent-color: var(--cover); } input[type=range] { display: block; width: 100%; padding: 0; }
+#fade { position: fixed; inset: 0; background: #0d1f15; opacity: 0; pointer-events: none; transition: opacity .3s; } #fade.dark { opacity: 1; }
+
+#message { position: fixed; left: 50%; bottom: 1.5rem; z-index: 5; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: .7rem 1.2rem; border-radius: 4px; background: var(--ink); color: #fff; }
 #message:empty { display: none; } #message.error { background: var(--debit); }
-@media (max-width: 600px) { header { justify-content: space-between; } nav { order: 1; flex-basis: 100%; } nav button { padding: .35rem .5rem; font-size: .875rem; } main, header { padding-left: 1rem; padding-right: 1rem; } .arena { gap: .75rem; } .portrait { font-size: 3rem; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 700px) {
+  .filters { grid-template-columns: 1fr 1fr; } .book header .gold { display: none; }
+  .hud-box { width: 165px; padding: .5rem .7rem; } #minimap { width: 105px; height: 105px; } .hud-right { gap: .4rem; }
+  .hud-right button { padding: .35rem .6rem; font-size: .85rem; } .fighter h2 { font-size: 1.05rem; }
+  .battle-actions > button { padding: .6rem 1rem; font-size: .95rem; } #area strong { font-size: 1.8rem; }
+}
+@media (prefers-reduced-motion: reduce) { #fade, .bar > div { transition: none; } }

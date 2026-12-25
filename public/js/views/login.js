@@ -4,7 +4,7 @@ import { el, showMessage } from '../ui.js';
 const field = (label, attributes) => el('label', {}, label, el('input', { required: true, ...attributes }));
 
 export function loginView(onSuccess) {
-  const container = el('div', { class: 'intro' });
+  const container = el('div');
 
   function draw(registering) {
     const form = el('form', { class: 'sheet' },
@@ -30,8 +30,7 @@ export function loginView(onSuccess) {
         button.disabled = false;
       }
     });
-    container.replaceChildren(el('h1', {}, 'LootLedger'),
-      el('p', { class: 'faded' }, 'Fight monsters, win loot, and trade it with other players.'), form);
+    container.replaceChildren(form);
   }
 
   draw(false);
