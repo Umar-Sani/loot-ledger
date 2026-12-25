@@ -8,6 +8,8 @@ Players fight monsters, win gold and items, and trade the items with each other.
 |---|---|
 | ![Battle screen](docs/screenshots/battle.jpg) | ![Character screen with the gold ledger](docs/screenshots/character.jpg) |
 
+> **This branch is the simple first version**, without the 3D world. It uses its own databases, named `loot_ledger_simple`, so it does not change the data of the 3D version on `main`.
+
 ## Run it
 
 You need [Node.js 22+](https://nodejs.org), [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running) and [MongoDB](https://www.mongodb.com/try/download/community) (running on its default port, 27017).

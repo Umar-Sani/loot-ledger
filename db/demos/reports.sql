@@ -1,6 +1,6 @@
 -- Reports to run during the demo. Run them all with:
---   docker compose exec -T postgres psql -U loot loot_ledger < db/demos/reports.sql
--- (PowerShell: Get-Content db/demos/reports.sql | docker compose exec -T postgres psql -U loot loot_ledger)
+--   docker compose exec -T postgres psql -U loot loot_ledger_simple < db/demos/reports.sql
+-- (PowerShell: Get-Content db/demos/reports.sql | docker compose exec -T postgres psql -U loot loot_ledger_simple)
 
 \echo 'Leaderboard (view with a window function)'
 SELECT * FROM leaderboard ORDER BY rank LIMIT 5;

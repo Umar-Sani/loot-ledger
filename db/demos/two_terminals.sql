@@ -1,6 +1,6 @@
 -- DEMO: watch one buyer wait for another. Needs the demo data (npm run seed).
 -- Open two terminals and connect each one:
---   docker compose exec postgres psql -U loot loot_ledger
+--   docker compose exec postgres psql -U loot loot_ledger_simple
 -- Then paste the steps in order. Everything is rolled back at the end.
 
 -- STEP 1, both terminals: pick the same listing and two buyers who can pay.

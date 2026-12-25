@@ -2,6 +2,11 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+// This branch is the simple version. It has its own databases, next to the ones of
+// the 3D version, so both games keep their data. Set first, so .env does not change it.
+process.env.PG_DATABASE ??= 'loot_ledger_simple';
+process.env.MONGO_DATABASE ??= 'loot_ledger_simple';
+
 const envFile = fileURLToPath(new URL('../.env', import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 

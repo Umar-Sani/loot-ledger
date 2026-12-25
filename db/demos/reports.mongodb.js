@@ -1,5 +1,5 @@
 // Reports to run during the demo:
-//   mongosh loot_ledger --quiet db/demos/reports.mongodb.js
+//   mongosh loot_ledger_simple --quiet db/demos/reports.mongodb.js
 
 print('One battle: its turns are embedded, so no join is needed');
 printjson(db.combat_logs.findOne({ status: 'won' }, { turns: { $slice: 2 } }));
