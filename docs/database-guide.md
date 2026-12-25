@@ -176,7 +176,96 @@ ROLLBACK;
 
 The trigger wrote a ledger row by itself, and `ROLLBACK` undid both. Write `COMMIT` instead to keep a change. **Always write the `WHERE` first:** an `UPDATE` without it changes every row.
 
-## 5. SQL queries to practice
+## 5. CRUD: create, read, update, delete
+
+These are the four basic things anyone does with data. Try them in the `practice` databases: section 4 shows how to make the PostgreSQL copy, and section 9 the MongoDB one.
+
+| | PostgreSQL | MongoDB |
+|---|---|---|
+| **C**reate | `INSERT INTO` | `insertOne`, `insertMany` |
+| **R**ead | `SELECT` | `find`, `findOne`, `aggregate` |
+| **U**pdate | `UPDATE ... SET` | `updateOne`, `updateMany` |
+| **D**elete | `DELETE FROM` | `deleteOne`, `deleteMany` |
+
+### In SQL
+
+**Create.** Give player 1 a sword. `RETURNING id` shows the id that PostgreSQL chose.
+
+```sql
+INSERT INTO item_instances (owner_id, template_id) VALUES (1, 'iron_sword') RETURNING id;
+```
+
+In the next three, replace `200` with that id.
+
+**Read**
+
+```sql
+SELECT id, owner_id, template_id, enhancement FROM item_instances WHERE id = 200;
+```
+
+**Update**
+
+```sql
+UPDATE item_instances SET enhancement = 2 WHERE id = 200;
+```
+
+**Delete**
+
+```sql
+DELETE FROM item_instances WHERE id = 200;
+```
+
+PostgreSQL answers `UPDATE 1` or `DELETE 1`: the number of rows it changed. `0` means that nothing matched the `WHERE`.
+
+**A foreign key can block a delete.** This must fail, because other rows still point to this player:
+
+```sql fails
+DELETE FROM users WHERE id = 1;
+```
+
+### In MongoDB
+
+**Create**
+
+```js
+db.item_templates.insertMany([
+  { _id: 'apple', name: 'Apple', type: 'potion', rarity: 'common', heals: 5 },
+  { _id: 'cheese', name: 'Cheese', type: 'potion', rarity: 'common', heals: 10 },
+])
+```
+
+**Read**
+
+```js
+db.item_templates.find({ heals: { $lte: 10 } })
+```
+
+**Update**
+
+```js
+db.item_templates.updateOne({ _id: 'apple' }, { $set: { heals: 8 } })
+```
+
+**Delete**
+
+```js
+db.item_templates.deleteMany({ _id: { $in: ['apple', 'cheese'] } })
+```
+
+MongoDB has no foreign keys. It would also let you delete an item that players own, so the application has to be careful.
+
+### Where the game does it
+
+| | PostgreSQL | MongoDB |
+|---|---|---|
+| **C** | Registering: `register` in `accounts.js` | Starting a battle: `startBattle` in `battles.js` |
+| **R** | Searching the market: `searchListings` in `market.js` | Your open duel: `getLobby` in `duels.js` |
+| **U** | Equipping an item: `equipItem` in `inventory.js` | Every battle turn: `takeTurn` in `battles.js` |
+| **D** | Never | Declining a duel: `leave` in `duels.js` |
+
+**Why does the game never delete anything in SQL?** Other tables refer to those rows, and the history must stay complete. The game marks a row instead: a used potion gets a `consumed_at` time, and a cancelled listing gets the status `cancelled`. This is called a **soft delete**.
+
+## 6. SQL queries to practice
 
 Cover the answer, try it, then compare.
 
@@ -286,7 +375,7 @@ EXPLAIN ANALYZE SELECT * FROM gold_ledger WHERE user_id = 1 ORDER BY id DESC LIM
 
 Look for `Index Scan` (it used the index) or `Seq Scan` (it read the whole table). On a small table PostgreSQL may choose `Seq Scan`, because that is faster.
 
-## 6. SQL changes to practice
+## 7. SQL changes to practice
 
 Do these in the `practice` database.
 
@@ -426,7 +515,7 @@ INSERT INTO users (username, password_hash) VALUES ('TOP', 'x');
 
 They are stopped by a `CHECK`, a trigger, and a unique index on `lower(username)`.
 
-## 7. MongoDB queries to practice
+## 8. MongoDB queries to practice
 
 **1. Monsters above level 5, only some fields**
 
@@ -491,7 +580,7 @@ db.combat_logs.aggregate([
 db.combat_logs.find({ userId: 1 }).sort({ startedAt: -1 }).limit(1)
 ```
 
-## 8. MongoDB changes to practice
+## 9. MongoDB changes to practice
 
 First make a practice copy. In `mongosh loot_ledger`, paste:
 
@@ -563,7 +652,7 @@ db.combat_logs.find({ monsterId: 'goblin' }).explain().queryPlanner.winningPlan
 db.item_templates.insertOne({ _id: 'broken', name: 'Broken', type: 'weapon', rarity: 'common' })
 ```
 
-## 9. Questions he may ask
+## 10. Questions he may ask
 
 - **Where is the database stored?** PostgreSQL's data is in the Docker volume `loot-ledger_pgdata`. MongoDB's is in its own data folder on this computer.
 - **How does the game connect?** With the settings in `.env`, through `server/db/postgres.js` and `server/db/mongo.js`. PostgreSQL uses a pool, so connections are reused.
@@ -574,7 +663,7 @@ db.item_templates.insertOne({ _id: 'broken', name: 'Broken', type: 'weapon', rar
 - **Is anything stored twice on purpose?** Yes. `wallets.gold` could be calculated from the ledger, but reading it is much faster. The trigger keeps them equal.
 - **What if a query gives an error inside a transaction?** PostgreSQL refuses everything until you type `ROLLBACK`.
 
-## 10. If something goes wrong
+## 11. If something goes wrong
 
 | You see | Do |
 |---|---|
@@ -591,6 +680,6 @@ db.item_templates.insertOne({ _id: 'broken', name: 'Broken', type: 'weapon', rar
 
 1. Stop everything, then start both servers from memory.
 2. Say what each table and collection holds, without looking.
-3. Write queries 1 to 7 in section 5, and 1 to 5 in section 7.
-4. In `practice`, do changes A to F.
+3. Write queries 1 to 7 in section 6, and 1 to 5 in section 8.
+4. In `practice`, do the CRUD examples in section 5, then changes A to F in section 7.
 5. Ask a friend for a random change. First say **which file** and **how it is applied**, then do it.
