@@ -9,11 +9,13 @@ export const AREAS = {
   meadow: { name: 'Goblin Meadow', hint: 'Levels 1 to 2' },
   ruins: { name: 'Bone Ruins', hint: 'Level 3' },
   peak: { name: 'Dragon Peak', hint: 'Levels 5 to 8' },
+  archive: { name: 'The Forgotten Archive', hint: 'Level 12. It knows everything about you' },
 };
 
 export function areaAt(x, z) {
   if (Math.hypot(x, z) < 21) return 'town';
   if (z < -40 && x < 21) return 'peak';
+  if (x >= 33 && z < -61) return 'archive';
   if (x >= 21 && z < -27) return 'ruins';
   return 'meadow';
 }
@@ -21,13 +23,15 @@ export function areaAt(x, z) {
 export const ROADS = [
   [[0, 0], [12, 1], [24, 0], [38, 1], [54, 2]],
   [[38, 1], [36, -12], [38, -26], [43, -41]],
+  [[43, -41], [40.5, -52], [43, -63], [50, -69]],
   [[0, 0], [1, -12], [-1, -26], [-4, -42], [-9, -52], [-14, -66]],
 ];
 
 // Places the player can use. `reach` is how close they must stand.
 export const PLACES = [
-  { id: 'market', label: 'Open the marketplace', name: 'Marketplace', x: 7.5, z: -6.2, reach: 3 },
-  { id: 'board', label: 'Read the leaderboard', name: 'Leaderboard', x: -4.6, z: -3.6, reach: 2.6 },
+  { id: 'market', label: 'Open the marketplace', name: 'Marketplace', x: 7.5, z: -6.2, reach: 3, sign: [7.5, 4.2, -9] },
+  { id: 'board', label: 'Read the leaderboard', name: 'Leaderboard', x: -4.6, z: -3.6, reach: 2.6, sign: [-6.2, 3.4, -5.2] },
+  { id: 'forge', label: 'Enhance your gear', name: 'Blacksmith', x: -7.2, z: 11.8, reach: 2.4, sign: [-10, 4.4, 12] },
 ];
 
 // [model, x, z, scale, rotation in quarter turns, collision radius]
@@ -69,8 +73,13 @@ export const NATURE = {
     ['rock_single_A', 5, 0.5]] },
   peak: { count: 44, models: [['rock_single_E', 6, 1], ['rock_single_C', 6, 0.9], ['mountain_A', 1.7, 1.5],
     ['mountain_B', 1.5, 1.4], ['rock_single_D', 5, 0.8]] },
+  archive: { count: 8, models: [['rock_single_E', 4, 0.7], ['rock_single_C', 4.4, 0.7]] },
   town: { count: 14, models: [['tree_single_A', 2.8, 0.5], ['tree_single_B', 2.8, 0.5]] },
 };
+
+// Stone tablets in the archive: [x, z, height]
+export const ARCHIVE = [[38, -66, 2.6], [47, -64.5, 2.2], [55, -64, 2.8], [62, -67, 3.4], [44, -72, 3.2], [46, -78, 3.8],
+  [54, -78, 4.2], [62, -75, 3.6], [36, -73, 2.4], [66, -71, 2.6]];
 
 export const LAVA = [[-20, -70, 3.2], [-7, -75, 2.6], [-24, -61, 1.8], [2, -68, 2.2], [-3, -60, 1.4]];
 

@@ -13,6 +13,13 @@ function crescent() {
   return new THREE.ShapeGeometry(shape, 20);
 }
 
+// Colors are reused, because making thousands of small objects causes stutters.
+const palette = new Map();
+function colorOf(text) {
+  if (!palette.has(text)) palette.set(text, new THREE.Color(text));
+  return palette.get(text);
+}
+
 export class Effects {
   constructor(engine) {
     this.engine = engine;
@@ -58,7 +65,7 @@ export class Effects {
       this.live.push({
         position: at.clone().add(new THREE.Vector3(random(-spread, spread), random(-spread, spread), random(-spread, spread))),
         velocity, gravity, drag, glow, size: size * random(0.6, 1.3), age: 0, life: life * random(0.6, 1.2),
-        color: new THREE.Color(colors[Math.floor(Math.random() * colors.length)]),
+        color: colorOf(colors[Math.floor(Math.random() * colors.length)]),
       });
     }
   }
@@ -94,15 +101,44 @@ export class Effects {
     this.flare(new THREE.RingGeometry(0.8, 1, 40), at.clone().setY(0.12), { color, seconds: 0.5, from: 0.2, to: size });
   }
 
+  // Sends objects flying from one place to another, one after the other.
+  // `create(i)` returns a 3D object that points along +z, `land(i)` runs on arrival.
+  async projectiles(count, create, from, to, { seconds = 0.35, gap = 0.08, arc = 0, spin = 0, trail = null, land = () => {} } = {}) {
+    await Promise.all(Array.from({ length: count }, async (_, i) => {
+      if (i) await this.engine.tween(i * gap);
+      const object = create(i);
+      const [start, end] = [from(i), to(i)];
+      object.position.copy(start);
+      object.lookAt(end);
+      this.engine.scene.add(object);
+      await this.engine.tween(seconds, (t) => {
+        object.position.lerpVectors(start, end, t);
+        object.position.y += Math.sin(t * Math.PI) * arc;
+        if (spin) object.rotateX(spin);
+        if (trail) this.burst(object.position, trail);
+      });
+      object.removeFromParent();
+      land(i);
+    }));
+  }
+
   // Text that rises and fades. It is ordinary HTML, so it stays sharp.
   float(at, text, kind = '') {
     const node = el('div', { class: `floater ${kind}` }, text);
+    node.style.transform = 'translate(-999px, 0)'; // placed by the next frame
     this.layer.append(node);
     this.floaters.push({ node, at: at.clone(), age: 0 });
   }
 
   update(dt) {
-    this.live = this.live.filter((particle) => (particle.age += dt) < particle.life);
+    // Remove finished particles without creating a new list every frame.
+    let kept = 0;
+    for (const particle of this.live) {
+      particle.age += dt;
+      if (particle.age < particle.life) this.live[kept++] = particle;
+    }
+    this.live.length = kept;
+    this.points.visible = kept > 0;
     const { position, color, look } = this.attributes;
     this.live.forEach((particle, i) => {
       particle.velocity.multiplyScalar(Math.exp(-particle.drag * dt));
@@ -118,7 +154,13 @@ export class Effects {
       look.setXYZ(i, particle.size * (0.4 + 0.6 * left), Math.min(1, left * 2), particle.glow);
     });
     this.points.geometry.setDrawRange(0, this.live.length);
-    for (const attribute of [position, color, look]) attribute.needsUpdate = true;
+    if (kept) {
+      for (const attribute of [position, color, look]) {
+        attribute.clearUpdateRanges();
+        attribute.addUpdateRange(0, kept * 3); // send only the part in use
+        attribute.needsUpdate = true;
+      }
+    }
     this.material.uniforms.scale.value = this.engine.pixelsPerUnit ?? 1;
 
     this.floaters = this.floaters.filter((floater) => {

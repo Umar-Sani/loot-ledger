@@ -104,7 +104,7 @@ export class Explore {
   }
 
   addLabel(text, kind) {
-    const node = el('div', { class: `label ${kind}` }, text);
+    const node = el('div', { class: `label ${kind}`, hidden: true }, text);
     this.labels.append(node);
     return node;
   }
@@ -132,6 +132,7 @@ export class Explore {
 
   async appear(monster, sparkle) {
     monster.loading = true;
+    this.creating = true;
     try {
       const actor = await createMonster(monster.spawn.monsterId);
       monster.position.set(monster.spawn.x, 0, monster.spawn.z);
@@ -145,6 +146,7 @@ export class Explore {
       }
     } finally {
       monster.loading = false;
+      this.creating = false;
     }
   }
 
@@ -165,7 +167,7 @@ export class Explore {
     this.updateLabels();
     this.mapTime -= dt;
     if (this.mapTime < 0) {
-      this.mapTime = 0.1;
+      this.mapTime = 0.15;
       this.drawMap();
     }
   }
@@ -230,15 +232,16 @@ export class Explore {
     const now = performance.now();
     for (const monster of this.monsters) {
       const { actor, spawn, info, position } = monster;
+      const distance = position.distanceTo(this.position);
       if (!actor) {
-        if (!monster.loading && now >= monster.returnsAt) {
+        // Created when the hero comes near, one at a time, so that no frame has much to do.
+        if (!monster.loading && !this.creating && distance < 45 && now >= monster.returnsAt) {
           this.appear(monster, monster.returnsAt > 0 && this.active).catch(() => { monster.returnsAt = now + 5000; });
         }
         continue;
       }
       // Far away monsters are not drawn or animated, to save work.
-      const distance = position.distanceTo(this.position);
-      actor.root.visible = distance < 32;
+      actor.root.visible = distance < 25;
       if (!actor.root.visible) continue;
       actor.update(dt);
 
@@ -290,7 +293,8 @@ export class Explore {
       at.set(x + (Math.random() - 0.5) * size, 0.2, z + (Math.random() - 0.5) * size);
       this.effects.burst(at, { count: 2, colors: ['#ff8a2a', '#ffd06b'], speed: 0.5, up: 2, gravity: -0.6, life: 2, size: 0.16, drag: 0.4 });
     } else {
-      this.effects.burst(at, { count: 1, colors: area === 'ruins' ? ['#a9c8ff', '#c9b4ff'] : ['#fff3a6', '#d9ff9c'],
+      this.effects.burst(at, { count: 1, colors: area === 'ruins' ? ['#a9c8ff', '#c9b4ff']
+        : area === 'archive' ? ['#8ff5e6', '#a08cff'] : ['#fff3a6', '#d9ff9c'],
         speed: 0.5, up: 0.3, gravity: -0.15, life: 2.6, size: 0.14, drag: 0.2 });
     }
   }
@@ -310,18 +314,19 @@ export class Explore {
   }
 
   updateLabels() {
+    const at = new THREE.Vector3();
     const put = (node, x, y, z, reach) => {
       const near = Math.hypot(x - this.position.x, z - this.position.z) < reach;
-      node.hidden = !near || !this.active;
-      if (node.hidden) return;
-      const at = this.engine.toScreen(new THREE.Vector3(x, y, z));
-      node.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+      const hidden = !near || !this.active;
+      if (node.hidden !== hidden) node.hidden = hidden; // changing the page is slow, so only when needed
+      if (hidden) return;
+      const screen = this.engine.toScreen(at.set(x, y, z));
+      node.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
     };
     for (const monster of this.monsters) {
       if (monster.actor) put(monster.label, monster.position.x, monster.actor.height + 0.4, monster.position.z, 13);
     }
-    put(this.placeLabels[0], 7.5, 4.2, -9, 16);
-    put(this.placeLabels[1], -6.2, 3.4, -5.2, 16);
+    PLACES.forEach((place, i) => put(this.placeLabels[i], ...place.sign, 16));
   }
 
   // The map is turned like the camera, so "up" matches the screen.
@@ -341,6 +346,8 @@ export class Explore {
     map.fillRect(21, BOUNDS.minZ, BOUNDS.maxX - 21, -27 - BOUNDS.minZ);
     map.fillStyle = '#5b4d4e';
     map.fillRect(BOUNDS.minX, BOUNDS.minZ, 21 - BOUNDS.minX, -40 - BOUNDS.minZ);
+    map.fillStyle = '#4b4170';
+    map.fillRect(33, BOUNDS.minZ, BOUNDS.maxX - 33, -61 - BOUNDS.minZ);
     map.fillStyle = '#d8bd86';
     map.beginPath();
     map.arc(0, 0, 8.5, 0, 7);

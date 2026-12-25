@@ -21,8 +21,9 @@ export const HEROES = ['Knight', 'Barbarian', 'Mage', 'Ranger', 'Rogue'];
 // The heroes and the skeleton share one skeleton rig, so they share animations.
 const RIG_FILES = ['characters/Rig_Medium_General.glb', 'characters/Rig_Medium_MovementBasic.glb'];
 const RIG_CLIPS = { idle: 'Idle_A', walk: 'Walking_A', run: 'Running_A', attack: 'Throw', hit: 'Hit_A',
-  death: 'Death_A', guard: 'Idle_B', use: 'Use_Item', cheer: 'Interact' };
-const BRUTE_CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Weapon', hit: 'HitReact', death: 'Death' };
+  death: 'Death_A', guard: 'Idle_B', use: 'Use_Item', cheer: 'Interact', jump: 'Jump_Full_Short' };
+const BRUTE_CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Weapon', hit: 'HitReact', death: 'Death',
+  guard: 'Duck', jump: 'Jump', use: 'Wave' };
 
 const CREATURES = {
   goblin: { file: 'monsters/goblin.gltf', height: 1.35, clips: BRUTE_CLIPS },
@@ -30,16 +31,33 @@ const CREATURES = {
     clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', hit: 'Idle_HitReact1', death: 'Death' } },
   skeleton: { file: 'monsters/skeleton.glb', height: 1.8, clips: RIG_CLIPS, weapon: 'Skeleton_Blade' },
   orc: { file: 'monsters/orc.gltf', height: 2.4, clips: BRUTE_CLIPS },
+  query_lich: { file: 'monsters/skeleton.glb', height: 3.1, clips: RIG_CLIPS, weapon: 'staff', tint: '#a996ff', decorate: orbitTablets },
   dragon: { file: 'monsters/dragon.gltf', height: 3.4,
     clips: { idle: 'Flying_Idle', walk: 'Fast_Flying', run: 'Fast_Flying', attack: 'Headbutt', hit: 'HitReact', death: 'Death' } },
 };
 
-const WEAPONS = { wooden_sword: 'sword_1handed', rusty_dagger: 'dagger', iron_sword: 'sword_1handed',
-  hunting_bow: 'bow_withString', steel_axe: 'axe_1handed', silver_rapier: 'sword_1handed',
-  orcish_cleaver: 'axe_2handed', dragon_blade: 'sword_2handed_color' };
+// [model, size, tint]
+const WEAPONS = {
+  wooden_sword: ['sword_1handed', 0.9, '#c98f55'], rusty_dagger: ['dagger', 1, '#c98a6a'], iron_sword: ['sword_1handed'],
+  silver_rapier: ['sword_1handed', 1.15, '#d5e6ff'], steel_axe: ['axe_1handed'], orcish_cleaver: ['axe_2handed'],
+  dragon_blade: ['sword_2handed_color', 1, '#ff9a6a'], primary_key: ['sword_2handed_color', 1.1, '#b7a2ff'],
+  throwing_knives: ['dagger', 0.8], hunting_bow: ['bow_withString'], elven_longbow: ['bow_withString', 1.25, '#a8f0c0'],
+  apprentice_staff: ['staff'], storm_staff: ['staff', 1.15, '#8fc4ff'],
+};
 
 async function rigClips() {
   return (await Promise.all(RIG_FILES.map(load))).flatMap((file) => file.animations);
+}
+
+// Measuring an animated model is slow, so each kind is measured once.
+const heights = new WeakMap();
+function naturalHeight(model, clips) {
+  const key = model.userData.source ?? clips;
+  if (!heights.has(key)) {
+    const box = new THREE.Box3().setFromObject(model, true);
+    heights.set(key, box.max.y - box.min.y);
+  }
+  return heights.get(key);
 }
 
 // One animated character. Its feet are at the origin of `root`.
@@ -69,8 +87,7 @@ export class Actor {
     this.play('idle', 0);
     this.mixer.update(Math.random() * 2);
     model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(model, true);
-    model.scale.multiplyScalar(height / (box.max.y - box.min.y));
+    model.scale.multiplyScalar(height / naturalHeight(model, clips));
     this.glow = 0;
   }
 
@@ -113,6 +130,7 @@ export class Actor {
 
   update(dt) {
     this.mixer.update(dt);
+    this.decoration?.(dt);
     if (this.glow > 0) {
       this.glow = Math.max(0, this.glow - dt * 4);
       for (const material of this.materials) {
@@ -125,31 +143,114 @@ export class Actor {
   dispose() {
     this.root.removeFromParent();
     this.mixer.stopAllAction();
+    this.disposeDecoration?.();
     for (const material of this.materials) material.dispose();
   }
 }
 
-async function attach(model, slotName, file) {
-  const slot = model.getObjectByName(slotName);
-  if (slot) slot.add((await load(`weapons/${file}.gltf`)).scene.clone());
+// A copy of a weapon model, for a hand or for flying through the air.
+export async function createWeapon(id) {
+  const [file, size = 1, tint] = WEAPONS[id] ?? [id];
+  const weapon = (await load(`weapons/${file}.gltf`)).scene.clone();
+  weapon.scale.multiplyScalar(size);
+  if (tint) {
+    weapon.traverse((part) => {
+      if (!part.isMesh) return;
+      part.material = part.material.clone();
+      part.material.color.set(tint);
+    });
+  }
+  return weapon;
+}
+
+async function attach(model, slotName, id) {
+  model.getObjectByName(slotName)?.add(await createWeapon(id));
+}
+
+// A clone that remembers its original, so that its measured height can be reused.
+function copyOf(scene) {
+  const model = clone(scene);
+  model.userData = { source: scene };
+  return model;
+}
+
+// SQL keywords that circle around the Query Lich.
+function orbitTablets(actor) {
+  const ring = new THREE.Group();
+  const words = ['SELECT', 'JOIN', 'WHERE', 'GROUP BY', '$match', 'COMMIT'];
+  const sprites = words.map((word, i) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const context = canvas.getContext('2d');
+    context.font = 'bold 40px Consolas, monospace';
+    context.textAlign = 'center';
+    context.fillStyle = i % 2 ? '#8ff5e6' : '#c3b4ff';
+    context.fillText(word, 128, 45);
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), toneMapped: false, depthWrite: false }));
+    sprite.scale.set(1.5, 0.375, 1);
+    ring.add(sprite);
+    return sprite;
+  });
+  actor.root.add(ring);
+  let time = 0;
+  actor.decoration = (dt) => {
+    time += dt;
+    sprites.forEach((sprite, i) => {
+      const angle = time * 0.7 + (i / sprites.length) * Math.PI * 2;
+      sprite.position.set(Math.cos(angle) * 1.7, 1.7 + Math.sin(time * 1.4 + i * 2) * 0.5, Math.sin(angle) * 1.7);
+    });
+  };
+  actor.disposeDecoration = () => {
+    for (const { material } of sprites) {
+      material.map.dispose();
+      material.dispose();
+    }
+  };
 }
 
 export async function createHero(hero, { weapon, armor } = {}) {
   const [file, clips] = await Promise.all([load(`characters/${hero}.glb`), rigClips()]);
-  const model = clone(file.scene);
+  const model = copyOf(file.scene);
   // GLTFLoader removes dots from names: "handslot.r" becomes "handslotr".
-  if (WEAPONS[weapon?._id]) await attach(model, 'handslotr', WEAPONS[weapon._id]);
-  if (armor) await attach(model, 'handslotl', 'shield_round');
+  if (WEAPONS[weapon?._id]) await attach(model, 'handslotr', weapon._id);
+  // Bows and staffs need both hands, so there is no room for the shield.
+  if (armor && (weapon?.range ?? 'melee') === 'melee') await attach(model, 'handslotl', 'shield_round');
   return new Actor(model, clips, RIG_CLIPS, 1.75);
 }
 
 export async function createMonster(id) {
-  const { file, height, clips: names, weapon } = CREATURES[id];
+  const { file, height, clips: names, weapon, tint, decorate } = CREATURES[id];
   const source = await load(file);
   const clips = names === RIG_CLIPS ? await rigClips() : source.animations;
-  const model = clone(source.scene);
+  const model = copyOf(source.scene);
   if (weapon) await attach(model, 'handslotr', weapon);
-  return new Actor(model, clips, names, height);
+  const actor = new Actor(model, clips, names, height);
+  if (tint) for (const material of actor.materials) material.color.multiply(new THREE.Color(tint));
+  decorate?.(actor);
+  return actor;
+}
+
+// Prepares everything a battle needs while the title screen is showing. The first
+// time something is drawn is slow, so it is drawn once here, out of sight.
+export async function warmUp(engine, sceneryNames) {
+  const actors = await Promise.all(Object.keys(CREATURES).map(createMonster));
+  const stage = new THREE.Group();
+  stage.position.set(800, 0, 0);
+  for (const actor of actors) stage.add(actor.root);
+  for (const name of sceneryNames) {
+    const { parts, material } = await loadScenery(name);
+    for (const { geometry } of parts) stage.add(Object.assign(new THREE.Mesh(geometry, material), { frustumCulled: false }));
+  }
+  await Promise.all(Object.keys(WEAPONS).map(async (id) => {
+    const weapon = await createWeapon(id);
+    weapon.traverse((part) => { part.frustumCulled = false; });
+    stage.add(weapon);
+  }));
+  engine.scene.add(stage);
+  await engine.renderer.compileAsync(engine.scene, engine.camera);
+  await engine.tween(0.05);
+  stage.visible = false; // kept, because deleting it would also delete the prepared shaders
 }
 
 // All scenery uses the same picture, so it can also share one material.
@@ -167,7 +268,7 @@ export async function loadScenery(name) {
 }
 
 export function preload(onProgress) {
-  const files = [...RIG_FILES, 'characters/Knight.glb', ...Object.values(CREATURES).map((creature) => creature.file)];
+  const files = [...RIG_FILES, 'characters/Knight.glb', ...new Set(Object.values(CREATURES).map((creature) => creature.file))];
   let done = 0;
   return Promise.all(files.map((file) => load(file).then(() => onProgress((done += 1) / files.length))));
 }

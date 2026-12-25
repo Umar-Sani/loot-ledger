@@ -15,9 +15,12 @@ import { mapRoute, worldRoutes } from './routes/world.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+  const folder = (path) => fileURLToPath(new URL(path, import.meta.url));
+  // Models and Three.js rarely change, so browsers may keep them for a day.
+  app.use('/assets', express.static(folder('../public/assets'), { maxAge: '1d' }));
+  app.use(express.static(folder('../public')));
   // Three.js, the 3D library, straight from node_modules.
-  app.use('/vendor/three', express.static(fileURLToPath(new URL('../node_modules/three', import.meta.url))));
+  app.use('/vendor/three', express.static(folder('../node_modules/three'), { maxAge: '1d' }));
   app.use(express.json({ limit: '10kb' }));
 
   // Sessions live in memory, so restarting the server logs everyone out.

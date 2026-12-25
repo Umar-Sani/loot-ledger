@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 
 const CAMERA_OFFSET = new THREE.Vector3(1, 1.05, 1).multiplyScalar(60);
-const SHADOW_AREA = 26;
+const SHADOW_AREA = 21;
+const LOWEST_RESOLUTION = 0.6;
+
+const SCRATCH = new THREE.Vector3();
 
 export class Engine {
   constructor(canvas) {
@@ -28,6 +31,10 @@ export class Engine {
     this.wantedView = 9;
     this.shakeAmount = 0;
     this.shakeAllowed = true;
+    this.paused = false;              // true while a panel covers the world
+    this.speed = 1;                   // above 1 plays battle animations faster
+    this.resolution = 1;              // lowered automatically on slow computers
+    this.highestResolution = 1;
     this.updaters = new Set();
     this.tweens = new Set();
     this.setQuality('medium');
@@ -36,7 +43,13 @@ export class Engine {
 
   setQuality(quality) {
     const [pixels, shadow] = { low: [1, 0], medium: [1.5, 1024], high: [2, 2048] }[quality];
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixels));
+    this.pixels = Math.min(window.devicePixelRatio, pixels);
+    this.resolution = 1;
+    this.highestResolution = 1;
+    this.renderer.setPixelRatio(this.pixels);
+    // Shadows are half of the drawing work. Except on High, they update every second frame.
+    this.renderer.shadowMap.autoUpdate = quality === 'high';
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.shadowMap.enabled = shadow > 0;
     this.sun.castShadow = shadow > 0;
     if (shadow) {
@@ -63,13 +76,37 @@ export class Engine {
   start() {
     let previous = performance.now();
     this.renderer.setAnimationLoop((now) => {
-      const dt = Math.min(0.05, (now - previous) / 1000);
+      const seconds = (now - previous) / 1000;
       previous = now;
-      this.frame(dt);
+      if (this.paused) return; // the last picture stays on screen
+      this.watchSpeed(seconds);
+      this.frame(Math.min(0.05, seconds));
     });
   }
 
-  frame(dt) {
+  // Keeps the game smooth: when frames take too long, it draws fewer pixels, and
+  // goes back up when there is time to spare.
+  watchSpeed(seconds) {
+    if (seconds > 0.25) return; // the tab was hidden, or something was loading
+    this.measured = (this.measured ?? 0) + seconds;
+    this.frames = (this.frames ?? 0) + 1;
+    if (this.frames < 60) return;
+    const average = this.measured / this.frames;
+    this.measured = 0;
+    this.frames = 0;
+    let next = this.resolution;
+    if (average > 1 / 45) {
+      // This size was too much, so do not climb back to it.
+      this.highestResolution = Math.max(LOWEST_RESOLUTION, this.resolution - 0.12);
+      next = this.highestResolution;
+    } else if (average < 1 / 56) next = Math.min(this.highestResolution, this.resolution + 0.06);
+    if (Math.abs(next - this.resolution) < 0.01) return;
+    this.resolution = next;
+    this.renderer.setPixelRatio(this.pixels * next);
+  }
+
+  frame(realTime) {
+    const dt = realTime * this.speed;
     for (const tween of [...this.tweens]) {
       tween.time += dt;
       const progress = Math.min(1, tween.time / tween.seconds);
@@ -81,6 +118,8 @@ export class Engine {
     }
     for (const update of this.updaters) update(dt);
     this.updateCamera(dt);
+    this.count = (this.count ?? 0) + 1;
+    if (this.count % 2) this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -109,7 +148,7 @@ export class Engine {
 
   // Where a point in the world appears on the page, in CSS pixels.
   toScreen(position) {
-    const point = position.clone().project(this.camera);
+    const point = SCRATCH.copy(position).project(this.camera);
     return { x: ((point.x + 1) / 2) * window.innerWidth, y: ((1 - point.y) / 2) * window.innerHeight };
   }
 

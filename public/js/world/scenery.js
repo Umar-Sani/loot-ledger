@@ -1,7 +1,7 @@
 // Turns the design in map.js into 3D objects, and answers "can I walk here?".
 import * as THREE from 'three';
 import { loadScenery } from './assets.js';
-import { AREAS, BOUNDS, BUILDINGS, LAVA, NATURE, PLACES, PROPS, areaAt, distanceToRoad } from './map.js';
+import { ARCHIVE, AREAS, BOUNDS, BUILDINGS, LAVA, NATURE, PLACES, PROPS, areaAt, distanceToRoad } from './map.js';
 
 // Random numbers that are the same every time, so everyone sees the same world.
 function seededRandom(seed) {
@@ -28,9 +28,9 @@ function noise(x, z) {
 
 const GROUND = {
   town: [[126, 168, 82], [116, 157, 76]], meadow: [[108, 162, 72], [94, 148, 64]],
-  ruins: [[126, 128, 104], [108, 112, 94]], peak: [[92, 80, 78], [76, 66, 67]],
+  ruins: [[126, 128, 104], [108, 112, 94]], archive: [[62, 54, 88], [52, 46, 78]], peak: [[92, 80, 78], [76, 66, 67]],
 };
-const ROAD = { town: [204, 178, 134], meadow: [190, 160, 112], ruins: [160, 148, 122], peak: [124, 106, 96] };
+const ROAD = { town: [204, 178, 134], meadow: [190, 160, 112], ruins: [160, 148, 122], archive: [104, 92, 138], peak: [124, 106, 96] };
 
 function paintGround() {
   const size = 1024;
@@ -98,19 +98,20 @@ const matrixAt = (x, z, scale, turn) => new THREE.Matrix4().compose(
 // Draws many copies of a model in one go, which is far faster than one by one.
 // Copies are grouped into squares of the world, so squares off screen are skipped.
 const SQUARE = 24;
-async function addCopies(group, name, allMatrices) {
+async function addCopies(group, name, allMatrices, shadows = true) {
   const model = await loadScenery(name);
   const squares = Map.groupBy(allMatrices, ({ elements }) =>
     `${Math.floor(elements[12] / SQUARE)},${Math.floor(elements[14] / SQUARE)}`);
-  for (const matrices of squares.values()) addSquare(group, model, matrices);
+  for (const matrices of squares.values()) addSquare(group, model, matrices, shadows);
 }
 
-function addSquare(group, { parts, material }, matrices) {
+function addSquare(group, { parts, material }, matrices, shadows) {
   for (const { geometry, matrix } of parts) {
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((place, i) => mesh.setMatrixAt(i, place.clone().multiply(matrix)));
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    mesh.matrixAutoUpdate = false; // it never moves
     mesh.computeBoundingSphere();
     group.add(mesh);
   }
@@ -166,20 +167,27 @@ export async function buildWorld(spawns) {
   }
 
   // Forest and mountains all around, as a natural edge to the world.
+  const border = new Map();
   for (let layer = 0; layer < 5; layer += 1) {
     const out = 3 + layer * 5;
     const [left, right, top, bottom] = [BOUNDS.minX - out, BOUNDS.maxX + out, BOUNDS.minZ - out, BOUNDS.maxZ + out];
     const edge = (x, z) => {
       const [px, pz] = [x + (random() - 0.5) * 2, z + (random() - 0.5) * 2];
-      const rocky = areaAt(x, z) === 'peak' || areaAt(x, z) === 'ruins';
+      const rocky = ['peak', 'ruins', 'archive'].includes(areaAt(x, z));
       const name = rocky ? ['mountain_A', 'mountain_B', 'mountain_C'][Math.floor(random() * 3)]
         : ['trees_A_large', 'trees_B_medium', 'trees_A_large'][Math.floor(random() * 3)];
-      place(name, px, pz, (rocky ? 3 : 2.9) * (0.9 + random() * 0.3), Math.floor(random() * 4), 0);
+      // The outer rows only fill the background, so they get no shadows.
+      const list = layer ? border : copies;
+      if (!list.has(name)) list.set(name, []);
+      list.get(name).push(matrixAt(px, pz, (rocky ? 3 : 2.9) * (0.9 + random() * 0.3), Math.floor(random() * 4)));
     };
     for (let x = left; x <= right; x += 5) { edge(x, top); edge(x, bottom); }
     for (let z = top + 5; z < bottom; z += 5) { edge(left, z); edge(right, z); }
   }
-  await Promise.all([...copies].map(([name, matrices]) => addCopies(group, name, matrices)));
+  addArchive(group, colliders);
+  await Promise.all([
+    ...[...copies].map(([name, matrices]) => addCopies(group, name, matrices)),
+    ...[...border].map(([name, matrices]) => addCopies(group, name, matrices, false))]);
 
   const lava = new THREE.MeshBasicMaterial({ map: paintLava(), toneMapped: false });
   const rim = new THREE.MeshLambertMaterial({ color: '#3a2b2b' });
@@ -196,6 +204,44 @@ export async function buildWorld(spawns) {
   group.add(board.object);
   colliders.push({ x: board.object.position.x, z: board.object.position.z, radius: 0.9 });
   return { group, colliders, buildings, lava, board };
+}
+
+// Dark stone tablets with glowing rows, like tables in a database.
+let tabletMaterials;
+export function createTablet(height = 3) {
+  if (!tabletMaterials) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#241d3d';
+    context.fillRect(0, 0, 64, 128);
+    for (let row = 0; row < 11; row += 1) {
+      context.fillStyle = row ? '#7f6cff' : '#8ff5e6';
+      context.fillRect(7, 8 + row * 11, 9, 4);
+      context.fillRect(20, 8 + row * 11, 12 + ((row * 37) % 26), 4);
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const stone = new THREE.MeshLambertMaterial({ color: '#2b2347' });
+    const face = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+    tabletMaterials = [face, stone, stone, stone, face, stone]; // the two sides facing the camera
+  }
+  const tablet = new THREE.Mesh(new THREE.BoxGeometry(1.5, height, 0.9), tabletMaterials);
+  tablet.position.y = height / 2 - 0.1;
+  tablet.castShadow = true;
+  const group = new THREE.Group();
+  group.add(tablet);
+  return group;
+}
+
+function addArchive(group, colliders) {
+  for (const [x, z, height] of ARCHIVE) {
+    const tablet = createTablet(height);
+    tablet.position.set(x, 0, z);
+    group.add(tablet);
+    colliders.push({ x, z, radius: 1 });
+  }
 }
 
 // The leaderboard in town. It shows the real top players.
