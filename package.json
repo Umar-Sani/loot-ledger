@@ -1,0 +1,25 @@
+{
+  "name": "loot-ledger",
+  "version": "1.0.0",
+  "description": "Turn-based RPG with a player marketplace, built with PostgreSQL and MongoDB",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "reset": "node scripts/setup.js --reset",
+    "check": "node scripts/check.js",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "mongodb": "^7.10.1",
+    "pg": "^8.23.1"
+  }
+}
