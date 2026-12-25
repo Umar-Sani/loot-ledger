@@ -147,12 +147,14 @@ export class Arena {
 
   // Attack and the skill play the round. Block and potions are switches: they go
   // along with it. `waits` has the rounds until each one is ready again.
-  showActions({ skillWait, blockWait, potionWait }) {
+  showActions({ skillWait, blockWait, potionWaits = {} }) {
     this.busy = false;
     this.turnText.textContent = 'Your turn';
+    const chosenPotion = this.potions.find((item) => item.id === this.extras.itemId);
+    const canDrink = chosenPotion && !potionWaits[chosenPotion.template._id] && this.hero.hp < this.hero.maxHp;
     this.extras = {
       block: Boolean(this.extras.block) && blockWait === 0,
-      itemId: potionWait === 0 && this.hero.hp < this.hero.maxHp && this.potions.some((item) => item.id === this.extras.itemId) ? this.extras.itemId : undefined,
+      itemId: canDrink ? chosenPotion.id : undefined,
     };
     const { weapon, skill } = this.hero.player;
     const button = ({ key, icon, label, note, wait = 0, disabled = false, onclick, on }) => el('button',
@@ -170,7 +172,7 @@ export class Arena {
       ...[...kinds].map(([id, items]) => {
         const chosen = () => items.some((item) => item.id === this.extras.itemId);
         return button({ key: id, icon: itemIcon(items[0].template, 'small'), label: `+${items[0].template.heals} health`,
-          note: `${items[0].template.name} (${items.length})`, wait: potionWait, disabled: this.hero.hp >= this.hero.maxHp, on: chosen,
+          note: `${items[0].template.name} (${items.length})`, wait: potionWaits[id], disabled: this.hero.hp >= this.hero.maxHp, on: chosen,
           onclick: () => this.flip(id, { itemId: chosen() ? undefined : items[0].id }) });
       }));
 

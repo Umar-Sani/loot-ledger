@@ -38,7 +38,7 @@ export class Duel extends Arena {
   }
 
   mine() {
-    return { potionWait: 0, ...this.duel.fighters[this.duel.me] };
+    return { ...this.duel.fighters[this.duel.me] };
   }
 
   waitForOpponent() {

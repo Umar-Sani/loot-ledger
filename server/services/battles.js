@@ -24,7 +24,7 @@ export async function startBattle(userId, monsterIds, spawnId = null) {
     userId, monsterId: monsterIds[0], spawnId, status: 'active',
     playerHp: player.max_hp, playerMaxHp: player.max_hp,
     enemies: group.map((monster) => newEnemy(monster, group.length)),
-    skillWait: 0, blockWait: 0, potionWait: 0, // rounds until each is ready again
+    skillWait: 0, blockWait: 0, potionWaits: {}, // rounds until each is ready again
     turnNo: 0, turns: [], reward: null, settled: false, startedAt: new Date(),
   };
   try {
@@ -68,13 +68,12 @@ export async function takeTurn(userId, battleId, { action, turnNo, target = 0, b
     checkReady('That skill', battle.skillWait);
   }
   if (block) checkReady('Block', battle.blockWait);
-  if (itemId !== undefined) checkReady('The next potion', battle.potionWait);
 
   const moves = await Promise.all(group.map(async (monster, i) => {
     const move = chooseMove(monster, battle.enemies[i]);
     return move.type === 'query' ? { ...move, result: await runBossQuery(move.id, battle) } : move;
   }));
-  const potion = itemId === undefined ? null : await usePotion(userId, itemId);
+  const potion = itemId === undefined ? null : await usePotion(userId, itemId, battle.potionWaits);
 
   let updated;
   try {
@@ -118,12 +117,13 @@ export function checkReady(name, wait) {
 const isFirstWin = async (userId, monster) => Boolean(monster.firstWin)
   && !await combatLogs.findOne({ userId, monsterId: monster._id, status: 'won' }, { projection: { _id: 1 } });
 
-async function usePotion(userId, itemId) {
+async function usePotion(userId, itemId, waits = {}) {
   if (!Number.isInteger(itemId) || itemId < 1 || itemId > 2147483647) throw new GameError(400, 'Choose a potion');
   return transaction(async (client) => {
     const item = await lockUsableItem(client, userId, itemId);
     const template = await itemTemplates.findOne({ _id: item.template_id });
     if (template?.type !== 'potion') throw new GameError(400, 'That is not a potion');
+    checkReady(template.name, waits[template._id]);
     await client.query('UPDATE item_instances SET consumed_at = now() WHERE id = $1', [itemId]);
     return template;
   });

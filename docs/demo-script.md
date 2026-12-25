@@ -15,7 +15,7 @@
 | 5:00 | Fight the Query Lich, along the road past the ruins. Switch on Block to stop one of its attacks | "This boss attacks with real queries. They run read-only, as a limited role, and the result decides the damage." |
 | 6:00 | Open the menu, then Duels, and challenge the player in window 2. Accept there, and play two rounds | "Both choices go into one MongoDB document. The turn number makes sure each round is played only once." |
 
-**For the boss:** any player can start the fight, but it takes about level 12 and good gear to win. Losing costs nothing, so it is safe to show.
+**For the boss:** any player can start the fight, but it takes about level 12 and good gear to win. The demo player `Top` (level 50, see `scripts/seed.js`) wins easily. Losing costs nothing, so it is safe to show.
 
 **If asked for more:** the defeated Goblin returns after 45 seconds, using a TTL index in MongoDB; `db/demos/two_terminals.sql` shows a buyer waiting on a lock, and `db/demos/reports.sql` and `reports.mongodb.js` have queries to run live.
 

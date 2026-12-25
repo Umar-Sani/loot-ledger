@@ -20,7 +20,7 @@ Players walk around a generated open world, fight monsters and hordes in turn-ba
 
 ## Fighting
 
-- **Block and potions are extras.** Switch them on together with an attack: they do not use up your turn. Block stops one hit completely, lasts one round and takes 3 rounds to recharge. You never see what the enemy will do next, so choosing the moment is the skill.
+- **Block and potions are extras.** Switch them on together with an attack: they do not use up your turn. Block stops one hit completely, lasts one round and takes 3 rounds to recharge. Each kind of potion also takes 3 rounds, without holding up the others. You never see what the enemy will do next, so choosing the moment is the skill.
 - **Hordes** are groups of 2 to 4 weaker enemies. Click one to choose your target.
 - **Seven areas**, each with its own monsters and a boss. The map is generated from one seed, so it is the same for every player.
 - **Duels:** challenge another player from the menu. You both choose in secret, and then the round plays out. No gold or items are at stake.
@@ -41,7 +41,7 @@ npm run seed      # optional: adds demo players, battles and trades
 npm start
 ```
 
-Open <http://localhost:3000>. To log in as a demo player, use the names and password in [scripts/seed.js](scripts/seed.js).
+Open <http://localhost:3000>. To log in as a demo player, use the names and password in [scripts/seed.js](scripts/seed.js). The player `Top` there is level 50 with the best gear, for trying the bosses.
 
 To play as two people on one computer, open <http://localhost:3000> in one window and <http://127.0.0.1:3000> in another. It is the same game, but the browser keeps a separate login for each address. (A private window works too.) Place the windows side by side, because browsers pause hidden tabs. You do not see each other walking around; players meet through duels, the marketplace and the leaderboard.
 

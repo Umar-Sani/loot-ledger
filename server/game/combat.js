@@ -14,6 +14,13 @@ export function damage(attack, defense, multiplier, random) {
 export const RECHARGE = 3;
 export const waitAfter = (wait, used, length = RECHARGE) => (used ? length : Math.max(0, wait - 1));
 
+// Each kind of potion recharges on its own, for example { stale_bread: 2, health_potion: 3 }.
+// Kinds that are ready again are left out.
+function potionWaitsAfter(waits = {}, used) {
+  const next = Object.entries(waits).map(([id, wait]) => [id, waitAfter(wait)]).filter(([, wait]) => wait > 0);
+  return { ...Object.fromEntries(next), ...(used && { [used._id]: RECHARGE }) };
+}
+
 // Enemies in a horde are weaker, because there are more of them.
 export const hordeStrength = (size) => [1, 0.7, 0.55, 0.45][size - 1];
 
@@ -149,7 +156,7 @@ export function resolveTurn({ battle, player, monsters, moves, action, target = 
     status: won ? 'won' : playerHp === 0 ? 'lost' : 'active',
     skillWait: waitAfter(battle.skillWait, usesSkill, skill?.cooldown),
     blockWait: waitAfter(battle.blockWait, block),
-    potionWait: waitAfter(battle.potionWait, potion),
+    potionWaits: potionWaitsAfter(battle.potionWaits, potion),
   };
 }
 

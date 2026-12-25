@@ -1,6 +1,6 @@
 // Fills the game with demo players, battles and trades, using the same code as
 // the real game, so the rules and the ledger stay correct.
-import { pool, query } from '../server/db/postgres.js';
+import { pool, query, transaction } from '../server/db/postgres.js';
 import { mongoClient } from '../server/db/mongo.js';
 import { register } from '../server/services/accounts.js';
 import { startBattle, takeTurn } from '../server/services/battles.js';
@@ -11,6 +11,13 @@ import { buyListing, createListing, searchListings } from '../server/services/ma
 const PASSWORD = 'lootledger'; // for local demo accounts only
 const PLAYERS = [['demo_aria', 'Aria'], ['demo_borin', 'Borin'], ['demo_celeste', 'Celeste'],
   ['demo_dax', 'Dax'], ['demo_elowen', 'Elowen'], ['demo_finn', 'Finn']];
+// A strong player for showing the bosses. The password is public, like the one above.
+const TOP = { username: 'Top', password: 'Top123456', characterName: 'Top' };
+const TOP_LEVEL = 50;
+const TOP_GOLD = 25000;
+const TOP_ITEMS = ['primary_key', 'dragon_blade', 'elven_longbow', 'storm_staff', 'normal_form', 'dragonscale',
+  'power_strike', 'soul_drain', 'whirlwind', 'dragon_breath', 'rollback',
+  ...['stale_bread', 'health_potion', 'herbal_tonic', 'greater_potion', 'phoenix_tear'].flatMap((id) => Array(5).fill(id))];
 const VALUE = { common: 15, uncommon: 40, rare: 110, legendary: 400 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -19,8 +26,8 @@ const isPotion = (item) => item.template.type === 'potion' && !item.listing_id;
 async function fight(userId, monsterIds) {
   let battle = await startBattle(userId, monsterIds);
   while (battle.status === 'active') {
-    const hurt = battle.potionWait === 0 && battle.playerHp < battle.playerMaxHp * 0.45;
-    const potion = hurt && (await getInventory(userId)).find(isPotion);
+    const hurt = battle.playerHp < battle.playerMaxHp * 0.45;
+    const potion = hurt && (await getInventory(userId)).find((item) => isPotion(item) && !battle.potionWaits[item.template._id]);
     const { skill } = await getCharacter(userId);
     battle = await takeTurn(userId, battle._id.toString(), {
       action: skill && battle.skillWait === 0 ? 'skill' : 'attack', turnNo: battle.turnNo,
@@ -51,7 +58,23 @@ async function trade(userId) {
   if (affordable.length && Math.random() < 0.6) await buyListing(userId, pick(affordable).listing_id);
 }
 
+async function addTopPlayer() {
+  if ((await query('SELECT 1 FROM users WHERE lower(username) = lower($1)', [TOP.username])).rowCount) return;
+  const userId = await register(TOP);
+  await transaction(async (client) => {
+    const gained = TOP_LEVEL - 1; // the same growth for each level as in settleBattle
+    await client.query(`UPDATE characters SET level = $1, max_hp = max_hp + 10 * $2::int,
+      attack = attack + 2 * $2::int, defense = defense + $2::int WHERE user_id = $3`, [TOP_LEVEL, gained, userId]);
+    await client.query("SELECT set_config('app.gold_reason', 'demo gold', true)");
+    await client.query('UPDATE wallets SET gold = gold + $1 WHERE user_id = $2', [TOP_GOLD, userId]);
+    await client.query('INSERT INTO item_instances (owner_id, template_id) SELECT $1, unnest($2::text[])', [userId, TOP_ITEMS]);
+  });
+  await equipBest(userId);
+  console.log(`Created the level ${TOP_LEVEL} player ${TOP.username}`);
+}
+
 try {
+  await addTopPlayer();
   const { rowCount } = await query("SELECT 1 FROM users WHERE username LIKE 'demo\\_%' LIMIT 1");
   if (rowCount) {
     console.log('Demo players already exist. Run "npm run reset" first to start again.');

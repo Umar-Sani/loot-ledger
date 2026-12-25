@@ -79,10 +79,15 @@ test('a potion heals once, and comes back if the turn fails', async () => {
   assert.equal(left.length, 1);
   assert.equal(replies.find((reply) => reply.status === 200).body.turns[0].potion.healed, 40);
 
-  // The other one has to wait for the recharge, and is not used up.
+  // The other one is the same kind, so it has to wait, and is not used up.
   await change(battle, { playerHp: 50, 'enemies.0.hp': 40 });
   assert.equal((await turn(left[0].id, 1)).status, 409);
   assert.equal((await send('GET', '/inventory')).body.filter((item) => item.template.type === 'potion').length, 1);
+
+  // A different kind is ready at once.
+  const bread = await turn(await addItem(send.id, 'stale_bread'), 1);
+  assert.deepEqual([bread.status, bread.body.turns[1].potion.healed], [200, 15]);
+  assert.deepEqual(bread.body.potionWaits, { health_potion: 2, stale_bread: 3 });
 });
 
 test('losing costs nothing and is counted', async () => {

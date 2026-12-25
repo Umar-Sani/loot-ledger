@@ -6,7 +6,7 @@ import { addXp, chooseMove, damage, newEnemy, resolveTurn, rollReward } from '..
 const middle = () => 0.5; // no criticals, no dodging, exactly 100% damage
 const dragon = { _id: 'dragon', hp: 50, attack: 25, defense: 3, abilities: [{ name: 'Bite', multiplier: 2, chance: 0.2 }] };
 const player = { totalAttack: 13, totalDefense: 5, weapon: { critChance: 0.1 } };
-const battle = { playerHp: 100, playerMaxHp: 100, enemies: [newEnemy(dragon)], turnNo: 0, turns: [], skillWait: 0, blockWait: 0, potionWait: 0 };
+const battle = { playerHp: 100, playerMaxHp: 100, enemies: [newEnemy(dragon)], turnNo: 0, turns: [], skillWait: 0, blockWait: 0, potionWaits: {} };
 
 // Plays one round against one enemy, which attacks normally unless told otherwise.
 const play = (options = {}, random = middle) => resolveTurn({ battle, player, monsters: [dragon],
@@ -56,9 +56,10 @@ test('enemies block by the same rules, and only a skill that breaks blocks gets 
   assert.equal(chooseMove(guard, { ...newEnemy(guard), blockWait: 1 }, middle).blocks, false);
 });
 
-test('a potion is an extra, never heals above full health, and recharges', () => {
-  const { turn, playerHp, potionWait } = play({ battle: { ...battle, playerHp: 90 }, potion: { name: 'P', heals: 40 } });
-  assert.deepEqual([turn.potion.healed, turn.dealt, playerHp, potionWait], [10, 10, 80, 3]);
+test('a potion is an extra, never heals above full health, and only that kind recharges', () => {
+  const { turn, playerHp, potionWaits } = play({ battle: { ...battle, playerHp: 90, potionWaits: { bread: 1, tonic: 3 } }, potion: { _id: 'p', name: 'P', heals: 40 } });
+  assert.deepEqual([turn.potion.healed, turn.dealt, playerHp], [10, 10, 80]);
+  assert.deepEqual(potionWaits, { tonic: 2, p: 3 }); // the bread is ready again
 });
 
 test('a defeated monster does not strike back, and health stops at 0', () => {
