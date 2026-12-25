@@ -22,7 +22,7 @@ export const monsters = [
     loot: [{ templateId: 'steel_axe', chance: 0.2 }, { templateId: 'orcish_cleaver', chance: 0.1 },
       { templateId: 'silver_rapier', chance: 0.08 }, { templateId: 'knight_armor', chance: 0.08 },
       { templateId: 'greater_potion', chance: 0.25 }] },
-  { _id: 'dragon', name: 'Ancient Dragon', icon: '🐉', level: 8, hp: 300, attack: 50, defense: 14,
+  { _id: 'dragon', name: 'Ancient Dragon', icon: '🐉', level: 8, hp: 280, attack: 44, defense: 14,
     abilities: [{ name: 'Fire Breath', multiplier: 1.6, chance: 0.25 },
       { name: 'Tail Swipe', multiplier: 1.2, chance: 0.2 }],
     rewards: { xp: 400, goldMin: 200, goldMax: 350 },

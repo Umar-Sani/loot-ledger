@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { actionButton, el, itemHeading } from '../ui.js';
+import { actionButton, el, gold, itemHeading, showMessage } from '../ui.js';
 
 export async function inventoryView({ refresh }) {
   const items = await api('GET', '/inventory');
@@ -10,10 +10,21 @@ export async function inventoryView({ refresh }) {
     await refresh();
   };
 
+  function sellForm(item) {
+    const price = el('input', { type: 'number', min: 1, max: 1000000, step: 1, class: 'price-input',
+      placeholder: 'Price', 'aria-label': `Price for ${item.template.name}` });
+    return [price, actionButton('Sell', async () => {
+      await api('POST', '/listings', { itemId: item.id, price: Number(price.value) });
+      showMessage(`${item.template.name} is now on the marketplace`);
+      await refresh();
+    }, { class: 'quiet' })];
+  }
+
   function actions(item) {
+    if (item.listing_id) return [el('span', { class: 'small' }, `Listed for ${gold(item.listing_price)}`)];
     if (item.equipped_slot) return [actionButton('Unequip', act(`/items/${item.id}/unequip`), { class: 'quiet' })];
-    if (['weapon', 'armor'].includes(item.template.type)) return [actionButton('Equip', act(`/items/${item.id}/equip`))];
-    return [el('span', { class: 'small faded' }, 'Use it during a battle')];
+    if (['weapon', 'armor'].includes(item.template.type)) return [actionButton('Equip', act(`/items/${item.id}/equip`)), ...sellForm(item)];
+    return sellForm(item);
   }
 
   return el('div', { class: 'cards' }, items.map((item) => el('article', { class: 'card' },
