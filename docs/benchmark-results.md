@@ -8,10 +8,10 @@ Created by `npm run benchmark`. Running it again replaces this file, and times v
 
 | Query | Before (ms) | After (ms) | Times faster | Before: how | After: how |
 |---|---|---|---|---|---|
-| A player's latest 20 purchases | 18.05 | 0.16 | 116 | Seq Scan | Index Scan |
-| Newest 50 active listings | 0.39 | 0.19 | 2 | Bitmap Heap Scan, Bitmap Index Scan | Index Scan |
-| Sales history of one item | 16.64 | 0.23 | 74 | Seq Scan | Bitmap Heap Scan, Bitmap Index Scan |
-| A player's latest 10 battles | 77.99 | 2.74 | 28 | COLLSCAN, 100,000 documents read | IXSCAN, 10 documents read |
+| A player's latest 20 purchases | 31.99 | 0.15 | 212 | Seq Scan | Index Scan |
+| Newest 50 active listings | 0.53 | 0.12 | 4 | Bitmap Heap Scan, Bitmap Index Scan | Index Scan |
+| Sales history of one item | 23.08 | 0.18 | 128 | Seq Scan | Bitmap Heap Scan, Bitmap Index Scan |
+| A player's latest 10 battles | 81.91 | 3.66 | 22 | COLLSCAN, 100,000 documents read | IXSCAN, 10 documents read |
 
 "Seq Scan" and "COLLSCAN" mean the database read everything. "Index Scan", "Bitmap" scans and "IXSCAN" mean it used an index to go straight to the matching data.
 

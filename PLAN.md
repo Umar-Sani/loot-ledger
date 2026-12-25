@@ -4,6 +4,8 @@ A small web game. Players fight monsters in turn-based battles, win gold and ite
 
 **Core idea:** PostgreSQL records *who owns what*. MongoDB records *what things are* and *what happened in battle*.
 
+> This is the plan for version 1. The 3D world was added afterwards; the [README](README.md) describes the finished game.
+
 ## 1. Scope
 
 **Included**

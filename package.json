@@ -1,7 +1,7 @@
 {
   "name": "loot-ledger",
-  "version": "1.0.0",
-  "description": "Turn-based RPG with a player marketplace, built with PostgreSQL and MongoDB",
+  "version": "2.0.0",
+  "description": "Isometric 3D RPG with a player marketplace, built with PostgreSQL and MongoDB",
   "private": true,
   "type": "module",
   "engines": {

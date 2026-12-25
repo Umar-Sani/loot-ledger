@@ -48,7 +48,22 @@ No transaction covers both databases here, so the order matters:
 - **And after step 2?** It is tried again, but the primary key already exists, so nothing is paid twice.
 - **What is this called?** The operation is *idempotent* (safe to repeat), and the databases are *eventually consistent*.
 
-## 6. Speed: `db/sql/04_indexes.sql`
+## 6. The open world: `server/services/world.js`
+
+- **Why is only part of the world in the database?** Trees and houses never change, so they are in the code (`public/js/world/map.js`). Monsters' homes, defeated monsters and each player's position and settings are data, so they are in MongoDB.
+- **How does a monster come back?** Winning adds a `defeated_spawns` document with an `expiresAt` time. A **TTL index** deletes it after that time. MongoDB only cleans up about once a minute, so the code also compares the time itself.
+- **What stops one win from being recorded twice?** A unique index on `(userId, spawnId)`.
+- **Why is each player's world separate?** `defeated_spawns` stores the `userId`, so your victory does not take the monster from someone else.
+- **Can a player cheat by editing the browser code?** They could start a fight from far away, but the server calculates all damage, loot and gold.
+
+You do not need to know the 3D code for the database part. If asked: the server decides the result of each turn, and `public/js/world/battle.js` acts it out.
+
+## 7. The marketplace search: `searchListings` in `server/services/market.js`
+
+- **How is user input kept safe?** Values are `$1` parameters. The sort order cannot be a parameter, so it is chosen from a fixed list in the code.
+- **Where do item names come from?** MongoDB. The search first finds matching item types there, then finds their listings in PostgreSQL.
+
+## 8. Speed: `db/sql/04_indexes.sql`
 
 Compare it with `docs/benchmark-results.md`.
 
