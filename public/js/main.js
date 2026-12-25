@@ -2,11 +2,13 @@
 import { api } from './api.js';
 import { actionButton, el, gold, showMessage } from './ui.js';
 import { loginView } from './views/login.js';
+import { battleView } from './views/battle.js';
 import { characterView } from './views/character.js';
 import { inventoryView } from './views/inventory.js';
 
 const screens = {
   Character: characterView,
+  Battle: battleView,
   Inventory: inventoryView,
 };
 
