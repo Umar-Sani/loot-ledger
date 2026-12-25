@@ -100,7 +100,7 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 #message { position: fixed; left: 50%; bottom: 1.5rem; z-index: 5; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: .7rem 1.2rem; border-radius: 4px; background: var(--ink); color: #fff; }
 #message:empty { display: none; } #message.error { background: var(--debit); }
 @media (max-width: 700px) {
-  .filters { grid-template-columns: 1fr 1fr; } .book header .gold { display: none; }
+  .filters { grid-template-columns: 1fr 1fr; } .book header .gold { display: none; } .book nav { order: 3; flex-basis: 100%; } .book nav button { padding: .35rem .6rem; }
   .hud-box { width: 165px; padding: .5rem .7rem; } #minimap { width: 105px; height: 105px; } .hud-right { gap: .4rem; }
   .hud-right button { padding: .35rem .6rem; font-size: .85rem; } .fighter h2 { font-size: 1.05rem; }
   .battle-actions > button { padding: .6rem 1rem; font-size: .95rem; } #area strong { font-size: 1.8rem; }
