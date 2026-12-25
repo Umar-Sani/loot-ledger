@@ -13,6 +13,10 @@
     "check": "node scripts/check.js",
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
+    "seed": "node scripts/seed.js",
+    "demo:race": "node scripts/demo-race.js",
+    "demo:deadlock": "node scripts/demo-deadlock.js",
+    "benchmark": "node scripts/benchmark.js",
     "test": "node --test --test-concurrency=1 \"tests/*.test.js\""
   },
   "dependencies": {

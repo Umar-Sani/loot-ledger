@@ -13,11 +13,11 @@ export async function inventoryView({ refresh }) {
   function sellForm(item) {
     const price = el('input', { type: 'number', min: 1, max: 1000000, step: 1, class: 'price-input',
       placeholder: 'Price', 'aria-label': `Price for ${item.template.name}` });
-    return [price, actionButton('Sell', async () => {
+    return [el('div', { class: 'sell' }, price, actionButton('Sell', async () => {
       await api('POST', '/listings', { itemId: item.id, price: Number(price.value) });
       showMessage(`${item.template.name} is now on the marketplace`);
       await refresh();
-    }, { class: 'quiet' })];
+    }, { class: 'quiet' }))];
   }
 
   function actions(item) {

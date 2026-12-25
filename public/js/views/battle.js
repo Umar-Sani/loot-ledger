@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { actionButton, bar, el, gold } from '../ui.js';
 
-export async function battleView({ player, refresh, open }) {
+export async function battleView({ player, refresh, open, showGold }) {
   const [monsters, active] = await Promise.all([api('GET', '/monsters'), api('GET', '/battles/active')]);
   const container = el('div');
   const monsterOf = (battle) => monsters.find((monster) => monster._id === battle.monsterId);
@@ -33,6 +33,7 @@ export async function battleView({ player, refresh, open }) {
         throw error;
       }
       await drawBattle(next);
+      if (next.status === 'won') showGold((await api('GET', '/me')).gold);
     });
 
     const choice = el('select', { 'aria-label': 'Potion', style: 'width:auto' },

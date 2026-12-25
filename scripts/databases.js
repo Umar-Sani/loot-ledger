@@ -5,6 +5,20 @@ import { config } from '../server/config.js';
 import { applySql } from '../db/sql/apply.js';
 import { setupMongo } from '../db/mongo/setup.js';
 
+// Deletes a pair of temporary databases.
+export async function dropDatabases({ postgresName, mongoName }) {
+  const admin = new pg.Client({ ...config.postgres, database: 'postgres' });
+  const mongoClient = new MongoClient(config.mongo.url, { serverSelectionTimeoutMS: 5000 });
+  await admin.connect();
+  try {
+    await admin.query(`DROP DATABASE IF EXISTS ${pg.escapeIdentifier(postgresName)} WITH (FORCE)`);
+    await mongoClient.db(mongoName).dropDatabase();
+  } finally {
+    await admin.end();
+    await mongoClient.close();
+  }
+}
+
 export async function prepareDatabases({ postgresName, mongoName, reset = false }) {
   // CREATE and DROP DATABASE must run from a different database.
   const admin = new pg.Client({ ...config.postgres, database: 'postgres' });

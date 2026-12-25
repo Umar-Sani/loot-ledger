@@ -4,6 +4,7 @@ import express from 'express';
 import session from 'express-session';
 import { config } from './config.js';
 import { GameError } from './errors.js';
+import { analyticsRoutes } from './routes/analytics.js';
 import { authRoutes } from './routes/auth.js';
 import { battleRoutes } from './routes/battle.js';
 import { characterRoutes } from './routes/character.js';
@@ -36,6 +37,7 @@ export function createApp() {
   app.use('/api', inventoryRoutes);
   app.use('/api', battleRoutes);
   app.use('/api', marketRoutes);
+  app.use('/api', analyticsRoutes);
 
   app.use('/api', () => { throw new GameError(404, 'Not found'); });
 

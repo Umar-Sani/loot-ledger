@@ -35,6 +35,7 @@ label { display: block; margin-bottom: .9rem; font-weight: 600; }
 .card { display: flex; flex-direction: column; gap: .5rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 1rem; }
 .card .actions { margin-top: auto; padding-top: .4rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.sell { display: flex; gap: .5rem; }
 .price-input { width: 6.5rem; }
 .faded { color: var(--faded); } .small { font-size: .875rem; }
 .rarity-common { color: var(--common); } .rarity-uncommon { color: var(--uncommon); }
@@ -61,5 +62,5 @@ tr.mine { background: #e2b84c40; font-weight: 600; }
 
 #message { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: .7rem 1.2rem; border-radius: 4px; background: var(--ink); color: #fff; }
 #message:empty { display: none; } #message.error { background: var(--debit); }
-@media (max-width: 600px) { main, header { padding-left: 1rem; padding-right: 1rem; } .arena { gap: .75rem; } .portrait { font-size: 3rem; } }
+@media (max-width: 600px) { header { justify-content: space-between; } nav { order: 1; flex-basis: 100%; } nav button { padding: .35rem .5rem; font-size: .875rem; } main, header { padding-left: 1rem; padding-right: 1rem; } .arena { gap: .75rem; } .portrait { font-size: 3rem; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

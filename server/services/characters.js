@@ -7,7 +7,7 @@ export const xpForNextLevel = (level) => 100 * level;
 export async function getCharacter(userId) {
   const [{ rows }, equipped] = await Promise.all([
     query(
-      `SELECT u.username, c.name, c.level, c.xp, c.max_hp, c.attack, c.defense, c.wins, c.losses, w.gold
+      `SELECT u.id AS user_id, u.username, c.name, c.level, c.xp, c.max_hp, c.attack, c.defense, c.wins, c.losses, w.gold
        FROM users u JOIN characters c ON c.user_id = u.id JOIN wallets w ON w.user_id = u.id
        WHERE u.id = $1`, [userId]),
     query(

@@ -28,7 +28,7 @@ export async function marketView({ player, refresh }) {
       const mine = listing.seller_name === player.username;
       return el('article', { class: 'card' }, itemHeading(listing.template),
         el('div', { class: 'gold' }, gold(listing.price)),
-        el('div', { class: 'small faded' }, mine ? 'Your listing' : `Sold by ${listing.seller_name}`,
+        el('div', { class: 'small faded' }, mine ? 'Your listing' : `Seller: ${listing.seller_name}`,
           listing.times_sold ? `. Usually ${gold(listing.average_price)}.` : ''),
         el('div', { class: 'actions' }, mine ? cancel(listing) : buy(listing),
           !mine && player.gold < listing.price && el('span', { class: 'small faded' }, 'Not enough gold')));

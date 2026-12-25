@@ -6,7 +6,21 @@ import { withTemplates } from './templates.js';
 
 const MAX_PRICE = 1_000_000;
 
+// item_price_stats is stored, so it is refreshed when it is over a minute old.
+let refreshedAt = 0;
+export async function refreshPriceStats() {
+  if (Date.now() - refreshedAt < 60_000) return;
+  refreshedAt = Date.now();
+  try {
+    await query('REFRESH MATERIALIZED VIEW CONCURRENTLY item_price_stats');
+  } catch (error) {
+    refreshedAt = 0;
+    throw error;
+  }
+}
+
 export async function getListings() {
+  await refreshPriceStats();
   const { rows } = await query(
     `SELECT m.*, s.average_price, s.times_sold
      FROM active_market m LEFT JOIN item_price_stats s USING (template_id)
