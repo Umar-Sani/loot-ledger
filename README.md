@@ -77,7 +77,7 @@ tests/         automated tests
 docs/          study guide, demo script, benchmark results, screenshots
 ```
 
-**New to the code?** Start with the [study guide](docs/study-guide.md). To present it, follow the [demo script](docs/demo-script.md). The original design is in [PLAN.md](PLAN.md).
+**New to the code?** Start with the [study guide](docs/study-guide.md), then practice with the [database guide](docs/database-guide.md) and the [practice tasks](docs/practice-tasks.md). To present it, follow the [demo script](docs/demo-script.md). The original design is in [PLAN.md](PLAN.md).
 
 ## Troubleshooting
 
