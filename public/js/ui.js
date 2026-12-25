@@ -1,4 +1,5 @@
 // Small helpers for building the page.
+import { itemIcon } from './icons.js';
 
 // el('p', { class: 'faded' }, 'Hello') creates <p class="faded">Hello</p>.
 // Text is always added as text, never HTML, so a player's name cannot inject code.
@@ -27,12 +28,14 @@ export function actionButton(label, action, attributes = {}) {
   const button = el('button', { type: 'button', ...attributes }, label);
   button.addEventListener('click', async () => {
     button.disabled = true;
+    button.classList.add('busy');
     try {
       await action();
     } catch (error) {
       showMessage(error.message, true);
     } finally {
       button.disabled = false;
+      button.classList.remove('busy');
     }
   });
   return button;
@@ -48,16 +51,19 @@ export const bar = (value, max, label, kind = '') => el('div', {},
 export function describe(item) {
   if (item.type === 'weapon') {
     const bonus = item.bonusVs ? `, +${item.bonusVs.damage} against ${item.bonusVs.monsterId}s` : '';
-    return `+${item.damage} attack, ${Math.round(item.critChance * 100)}% critical${bonus}`;
+    const kind = { melee: 'Melee', ranged: 'Ranged', magic: 'Magic' }[item.range];
+    return `${kind}. +${item.damage} attack, ${Math.round(item.critChance * 100)}% critical${bonus}`;
   }
   if (item.type === 'armor') return `+${item.defense} defense`;
-  if (item.type === 'potion') return `Restores ${item.heals} HP`;
+  if (item.type === 'potion') return `Restores ${item.heals} health`;
+  if (item.type === 'skill') return `${Math.round(item.power * 100)}% damage, ready every ${item.cooldown + 1} turns. ${item.description}`;
   return '';
 }
 
 export const itemHeading = (item) => el('div', {},
-  el('h3', {}, item.name),
-  el('div', { class: `small rarity-${item.rarity}` }, `${item.rarity} ${item.type}`),
+  el('div', { class: 'heading' }, itemIcon(item), el('div', {},
+    el('h3', {}, item.name),
+    el('div', { class: `small rarity-${item.rarity}` }, `${item.rarity} ${item.type}`))),
   el('div', { class: 'small' }, describe(item)));
 
 // columns: [{ label, value: (row) => ..., number: true }]

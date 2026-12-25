@@ -1,14 +1,20 @@
 // The marketplace panel: Buy, Sell, My listings and History.
 import { api } from '../api.js';
+import { itemIcon, symbol } from '../icons.js';
 import { actionButton, el, gold, itemHeading, showMessage, table } from '../ui.js';
 
 // Kept while the panel redraws, so buying an item does not clear the search.
 const filters = { search: '', type: '', rarity: '', sort: 'newest', page: 1 };
 
+const CATEGORIES = [['', 'All', 'all'], ['melee', 'Melee', 'melee'], ['ranged', 'Ranged', 'ranged'], ['magic', 'Magic', 'magic'],
+  ['armor', 'Armor', 'armor'], ['potion', 'Potions', 'potion'], ['skill', 'Skills', 'skill']];
+
 const options = (list, selected) => list.map(([value, label]) => el('option', { value, selected: value === selected }, label));
 
 // "12% below the usual price" helps players judge a listing.
-function comparePrice({ price, average_price: average, times_sold: sold }) {
+function comparePrice({ enhancement, price, average_price: average, times_sold: sold }) {
+  // The usual price is for ordinary items, so it says little about an enhanced one.
+  if (enhancement) return el('div', { class: 'small credit' }, `Enhanced ${enhancement} of 5 times`);
   if (!sold) return el('div', { class: 'small faded' }, 'Never sold before');
   const difference = Math.round((price / average - 1) * 100);
   if (Math.abs(difference) < 3) return el('div', { class: 'small faded' }, 'About the usual price');
@@ -61,11 +67,15 @@ async function buyView({ player, playerChanged }) {
         clearTimeout(typing);
         typing = setTimeout(() => run({ search: event.target.value }), 250);
       } }),
-    select('Type', 'type', [['', 'All types'], ['weapon', 'Weapons'], ['armor', 'Armor'], ['potion', 'Potions']]),
     select('Rarity', 'rarity', [['', 'All rarities'], ['common', 'Common'], ['uncommon', 'Uncommon'], ['rare', 'Rare'], ['legendary', 'Legendary']]),
     select('Sort by', 'sort', [['newest', 'Newest first'], ['cheapest', 'Cheapest first'], ['priciest', 'Most expensive first']]));
+  const categories = el('div', { class: 'chips' }, CATEGORIES.map(([type, label, icon]) => el('button', { type: 'button',
+    'aria-pressed': String(filters.type === type), onclick: (event) => {
+      for (const chip of categories.children) chip.setAttribute('aria-pressed', String(chip === event.currentTarget));
+      run({ type });
+    } }, symbol(icon), label)));
   await update({ page: filters.page });
-  return el('div', {}, controls, results);
+  return el('div', {}, categories, controls, results);
 }
 
 async function sellView({ refresh }) {
@@ -104,7 +114,7 @@ async function historyView() {
   if (!trades.length) return el('p', {}, 'You have not traded yet.');
   return el('section', { class: 'sheet' }, table([
     { label: 'Trade', value: (trade) => trade.side },
-    { label: 'Item', value: (trade) => trade.template.name },
+    { label: 'Item', value: (trade) => el('span', { class: 'with-icon' }, itemIcon(trade.template, 'small'), trade.template.name) },
     { label: 'Player', value: (trade) => trade.other_player },
     { label: 'Date', value: (trade) => new Date(trade.traded_at).toLocaleDateString() },
     { label: 'Price', number: true, value: (trade) => trade.price.toLocaleString() },

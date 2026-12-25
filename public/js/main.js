@@ -1,8 +1,8 @@
 // Connects everything: title screen, exploring, battles and panels.
 import { api } from './api.js';
 import { actionButton, bar, el, gold, showMessage } from './ui.js';
-import { createHero, preload } from './world/assets.js';
-import { Battle } from './world/battle.js';
+import { createHero, preload, warmUp } from './world/assets.js';
+import { ARENA_SCENERY, Battle } from './world/battle.js';
 import { Effects } from './world/effects.js';
 import { Engine } from './world/engine.js';
 import { Explore } from './world/explore.js';
@@ -10,6 +10,7 @@ import { AREAS, START, areaAt } from './world/map.js';
 import { buildWorld } from './world/scenery.js';
 import { Sound } from './world/sound.js';
 import { characterView, ledgerView } from './views/character.js';
+import { forgeView } from './views/forge.js';
 import { inventoryView } from './views/inventory.js';
 import { loginView } from './views/login.js';
 import { marketTabs } from './views/market.js';
@@ -31,7 +32,7 @@ document.addEventListener('click', (event) => { if (event.target.closest('button
 
 const fade = async (dark) => {
   $('fade').classList.toggle('dark', dark);
-  await new Promise((resolve) => { setTimeout(resolve, 320); });
+  await new Promise((resolve) => { setTimeout(resolve, 190); });
 };
 
 function applySettings(next) {
@@ -68,11 +69,12 @@ async function refreshPlayer() {
   const old = player;
   player = await api('GET', '/me');
   drawStatus();
-  const gear = (who) => `${who?.weapon?._id}/${who?.armor?._id}`;
+  const gear = (who) => `${who?.weapon?._id}/${Boolean(who?.armor)}`;
   if (!explore.hero || gear(old) !== gear(player) || explore.heroName !== settings.hero) {
     explore.heroName = settings.hero;
     explore.setHero(await createHero(settings.hero, player));
   }
+  return player;
 }
 
 // ---------- Panels ----------
@@ -80,10 +82,11 @@ async function refreshPlayer() {
 const panelTabs = {
   menu: { Stats: characterView, Inventory: inventoryView, Ledger: ledgerView, Rankings: leaderboardView, Settings: settingsView },
   market: marketTabs,
+  forge: { Enhance: forgeView },
   board: { Leaderboard: leaderboardView, Statistics: analyticsView },
   settings: { Settings: settingsView },
 };
-const panelTitles = { menu: 'Menu', market: 'Marketplace', board: 'Leaderboard', settings: 'Settings' };
+const panelTitles = { menu: 'Menu', market: 'Marketplace', forge: 'Blacksmith', board: 'Leaderboard', settings: 'Settings' };
 let panelRequest = 0;
 
 async function openPanel(id, tab = Object.keys(panelTabs[id])[0]) {
@@ -93,15 +96,39 @@ async function openPanel(id, tab = Object.keys(panelTabs[id])[0]) {
     mode = 'panel';
     explore.setActive(false);
   }
+  engine.paused = mode === 'panel'; // nothing moves behind a panel, so do not draw it
   const context = {
-    player, settings, refresh: () => openPanel(id, tab), open: (name) => openPanel(id, name),
-    playerChanged: refreshPlayer,
+    player, settings, sound, refresh: () => openPanel(id, tab), open: (name) => openPanel(id, name),
+    async playerChanged() {
+      await refreshPlayer();
+      const purse = $('panel').querySelector('header .gold');
+      if (purse) purse.textContent = gold(player.gold);
+      return player;
+    },
     async changeSettings(changes) {
       await api('PUT', '/settings', changes);
       applySettings({ ...settings, ...changes });
       if (changes.hero && player) await refreshPlayer();
     },
   };
+  // Show the frame and the chosen tab at once, and fill it in when the data arrives.
+  const names = Object.keys(tabs);
+  const place = `${id}/${tab}`;
+  const same = $('panel').dataset.tab === place;
+  if (!same || $('panel').hidden) {
+    $('panel').dataset.tab = place;
+    $('panel').replaceChildren(el('div', { class: 'book', role: 'dialog', 'aria-label': panelTitles[id] },
+      el('header', {},
+        el('h1', {}, panelTitles[id]),
+        names.length > 1 && el('nav', {}, names.map((name) =>
+          el('button', { type: 'button', 'aria-current': name === tab && 'page', onclick: () => openPanel(id, name) }, name))),
+        player && mode !== 'title' && el('span', { class: 'gold' }, gold(player.gold)),
+        el('button', { type: 'button', class: 'quiet close', onclick: closePanel }, 'Close')),
+      el('div', { class: 'panel-body' }, el('p', { class: 'loading-text faded' }, 'Loading')),
+      id === 'menu' && el('footer', { class: 'actions' },
+        actionButton('Return to title screen', leaveWorld, { class: 'quiet' }))));
+    $('panel').hidden = false;
+  }
   let content;
   try {
     content = await tabs[tab](context);
@@ -111,22 +138,10 @@ async function openPanel(id, tab = Object.keys(panelTabs[id])[0]) {
   }
   if (request !== panelRequest) return undefined; // closed, or another tab was opened
 
-  const names = Object.keys(tabs);
-  const body = el('div', { class: 'panel-body' }, content);
-  const oldScroll = $('panel').dataset.tab === `${id}/${tab}` ? $('panel').querySelector('.panel-body')?.scrollTop : 0;
-  $('panel').dataset.tab = `${id}/${tab}`;
-  $('panel').replaceChildren(el('div', { class: 'book', role: 'dialog', 'aria-label': panelTitles[id] },
-    el('header', {},
-      el('h1', {}, panelTitles[id]),
-      names.length > 1 && el('nav', {}, names.map((name) =>
-        el('button', { type: 'button', 'aria-current': name === tab && 'page', onclick: () => openPanel(id, name) }, name))),
-      player && mode !== 'title' && el('span', { class: 'gold' }, gold(player.gold)),
-      el('button', { type: 'button', class: 'quiet close', onclick: closePanel }, 'Close')),
-    body,
-    id === 'menu' && el('footer', { class: 'actions' },
-      actionButton('Return to title screen', leaveWorld, { class: 'quiet' }))));
-  $('panel').hidden = false;
-  body.scrollTop = oldScroll ?? 0;
+  const body = $('panel').querySelector('.panel-body');
+  const { scrollTop } = body;
+  body.replaceChildren(content);
+  body.scrollTop = same ? scrollTop : 0;
   return undefined;
 }
 
@@ -134,6 +149,8 @@ function closePanel() {
   panelRequest += 1;
   $('panel').hidden = true;
   $('panel').replaceChildren();
+  delete $('panel').dataset.tab;
+  engine.paused = false;
   if (mode === 'panel') {
     mode = 'world';
     explore.setActive(true);
@@ -173,8 +190,10 @@ async function encounter(monster) {
   sound.play('encounter');
   effects.burst(explore.position.clone().setY(1.2), { count: 40, colors: ['#ff6a5a', '#ffd36b'], speed: 6 });
   engine.shake(0.4);
+  let battle;
   try {
-    await fight(await api('POST', '/battles', { spawnId: monster.spawn._id }));
+    // The screen darkens while the server prepares the battle.
+    [battle] = await Promise.all([api('POST', '/battles', { spawnId: monster.spawn._id }), fade(true)]);
   } catch (error) {
     // Already fighting, or already defeated in another window: use the server's version.
     const active = await api('GET', '/battles/active').catch(() => null);
@@ -182,8 +201,11 @@ async function encounter(monster) {
     else {
       showMessage(error.message, true);
       await returnToWorld();
+      fade(false);
     }
+    return;
   }
+  await fight(battle);
 }
 
 async function fight(battle) {
@@ -192,26 +214,25 @@ async function fight(battle) {
   $('hud').hidden = true;
   explore.followHero = false;
   explore.setVisible(false);
-  const { monsters } = await api('GET', '/world');
-  const running = battles.run({ battle, player, settings, area: areaAt(explore.position.x, explore.position.z),
-    info: monsters.find((monster) => monster._id === battle.monsterId) });
-  fade(false);
+  // Where the monster lives decides how the arena looks, also when a battle is resumed.
+  const { info } = explore.monsters.find((monster) => monster.info._id === battle.monsterId);
+  const home = explore.monsters.find(({ spawn }) => spawn._id === battle.spawnId)?.spawn ?? explore.position;
+  const running = battles.run({ battle, player, settings, info, area: areaAt(home.x, home.z) });
+  setTimeout(() => fade(false), 60);
   const result = await running;
   if (result.status === 'lost') {
     explore.position.set(START.x, 0, START.z);
     unsaved = true;
     savePosition();
   }
-  await fade(true);
-  await returnToWorld();
+  await Promise.all([fade(true), returnToWorld()]);
   fade(false);
 }
 
 async function returnToWorld() {
-  const [world, board] = await Promise.all([api('GET', '/world'), api('GET', '/leaderboard')]);
+  const [world, board] = await Promise.all([api('GET', '/world'), api('GET', '/leaderboard'), refreshPlayer()]);
   explore.setSpawns(world);
   explore.scenery.board.write(board);
-  await refreshPlayer();
   explore.setVisible(true);
   explore.moveTo(explore.position);
   explore.safe = 2.5; // seconds before the next monster may attack
@@ -293,6 +314,8 @@ async function start() {
     actionButton('Inventory', () => { if (mode === 'world') openPanel('menu', 'Inventory'); }));
   window.lootledger = { engine, explore, battles, effects }; // for trying things in the browser console
   await showTitle();
+  // The first drawing of each model is slow, so do it now instead of in a battle.
+  warmUp(engine, ARENA_SCENERY).catch((error) => console.warn('Could not prepare the battles:', error));
 }
 
 start().catch((error) => {

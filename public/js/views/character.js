@@ -2,14 +2,14 @@ import { api } from '../api.js';
 import { bar, el, table } from '../ui.js';
 
 export async function characterView({ playerChanged }) {
-  await playerChanged();
-  const player = await api('GET', '/me');
+  const player = await playerChanged();
   const stats = [
     ['Health', player.max_hp],
     ['Attack', `${player.totalAttack} (${player.attack} + ${player.totalAttack - player.attack} from weapon)`],
     ['Defense', `${player.totalDefense} (${player.defense} + ${player.totalDefense - player.defense} from armor)`],
     ['Weapon', player.weapon?.name ?? 'None'],
     ['Armor', player.armor?.name ?? 'None'],
+    ['Skill', player.skill?.name ?? 'None'],
     ['Battles', `${player.wins} won, ${player.losses} lost`],
   ];
   return el('section', { class: 'sheet' },

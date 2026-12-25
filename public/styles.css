@@ -75,7 +75,6 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 .fighter h2 { margin-bottom: .3rem; }
 .turn-text { margin: 1rem auto auto; font: 700 1.7rem Constantia, Georgia, serif; color: #fff; text-shadow: 0 2px 8px #000c; }
 .battle-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; min-height: 3.2rem; }
-.battle-actions > button { padding: .7rem 1.5rem; font-size: 1.05rem; } .battle-actions > button.quiet { background: var(--sheet); }
 .result { width: min(420px, 100%); padding: 1.25rem; border-radius: 6px; background: var(--sheet); pointer-events: auto; }
 .loot { margin: 0 0 .75rem; padding-left: 1.2rem; font-weight: 600; }
 
@@ -88,7 +87,7 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 #panel { position: fixed; inset: 0; display: grid; place-items: center; padding: 1rem; background: #0d1f15a6; }
 .book { display: flex; flex-direction: column; width: min(1040px, 100%); height: min(760px, 100%); border-radius: 8px; overflow: hidden; background: var(--page); }
 .book header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.1rem; padding: .7rem 1.1rem; background: var(--cover); color: #fff; }
-.book header h1 { margin: 0; font-size: 1.4rem; } .book header .gold { color: var(--brass); }
+.book header h1 { margin: 0; font-size: 1.4rem; } .book header .gold { margin-left: auto; color: var(--brass); }
 .book nav { display: flex; flex-wrap: wrap; gap: .2rem; flex: 1; } .book nav button { background: none; color: #d5e5d8; border-color: transparent; }
 .book nav button[aria-current] { background: #ffffff24; color: #fff; } .book .close { margin-left: auto; }
 .panel-body { flex: 1; overflow-y: auto; padding: 1.1rem; } .book footer { padding: .7rem 1.1rem; border-top: 1px solid var(--rule); }
@@ -98,11 +97,55 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 #fade { position: fixed; inset: 0; background: #0d1f15; opacity: 0; pointer-events: none; transition: opacity .3s; } #fade.dark { opacity: 1; }
 
 #message { position: fixed; left: 50%; bottom: 1.5rem; z-index: 5; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: .7rem 1.2rem; border-radius: 4px; background: var(--ink); color: #fff; }
-#message:empty { display: none; } #message.error { background: var(--debit); }
+#message:empty { display: none; } #battle:not([hidden]) ~ #message { bottom: auto; top: 11rem; } #message.error { background: var(--debit); }
+
+/* Items */
+.icon { display: grid; place-items: center; flex: none; width: 3.1rem; height: 3.1rem; padding: .25rem; border: 2px solid var(--common); border-radius: 7px; background: #e4ecdf; }
+.icon svg { width: 100%; height: 100%; } .icon.small { width: 2rem; height: 2rem; padding: .12rem; border-radius: 5px; }
+.icon.empty { border-style: dashed; opacity: .55; filter: grayscale(1); }
+.frame-uncommon { border-color: var(--uncommon); background: #d3ecd6; } .frame-rare { border-color: var(--rare); background: #d5e1f6; }
+.frame-legendary { border-color: #c98412; background: #fbe6b8; }
+.heading { display: flex; gap: .7rem; align-items: center; margin-bottom: .35rem; } .with-icon { display: inline-flex; gap: .5rem; align-items: center; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .8rem; }
+.chips button { display: flex; align-items: center; gap: .4rem; padding: .3rem .7rem; background: var(--sheet); color: var(--ink); border-color: var(--rule); }
+.chips button[aria-pressed=true] { background: var(--cover); color: #fff; border-color: var(--cover); } .chips svg { width: 1.35rem; height: 1.35rem; }
+
+.inventory { display: grid; grid-template-columns: 270px 1fr; gap: 1.2rem; align-items: start; }
+.hero-side { display: flex; flex-direction: column; gap: .5rem; } .item-side { min-width: 0; }
+.preview { display: block; width: 100%; height: 290px; border-radius: 8px; background: linear-gradient(#a9cdb8, #dcebd6); cursor: grab; touch-action: none; }
+.hero-stats { display: flex; justify-content: space-between; font-size: .875rem; font-weight: 700; padding: 0 .2rem; }
+.slot { display: flex; align-items: center; gap: .7rem; padding: .4rem; text-align: left; background: var(--sheet); color: var(--ink); border-color: var(--rule); }
+.slot span { display: flex; flex-direction: column; line-height: 1.25; } .slot small { color: var(--faded); font-weight: 400; }
+.details { min-height: 9.6rem; padding: .9rem 1rem; margin-bottom: .9rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); } .details p { margin: .35rem 0; } .details .actions { margin-top: .6rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: .55rem; }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: .3rem; padding: .6rem .35rem; background: var(--sheet); color: var(--ink); border-color: var(--rule); }
+.tile.chosen { outline: 3px solid var(--brass); } .tile-name { font-size: .8rem; line-height: 1.2; text-align: center; }
+.tile-count { position: absolute; top: .3rem; right: .45rem; font-weight: 800; } .tile-tag { padding: 0 .4rem; border-radius: 3px; background: var(--cover); color: #fff; font-size: .7rem; } .tile-tag.sale { background: #96520a; }
+.hero-choice { text-align: center; margin-bottom: .8rem; } .hero-choice h3 { margin-top: .5rem; } .heroes { justify-content: center; }
+.levels { display: flex; gap: .3rem; } .levels i { width: 1.5rem; height: .45rem; border-radius: 2px; background: #c6d6c4; } .levels .full { background: var(--brass); }
+.improved { animation: forged .7s ease-out; } @keyframes forged { 0% { box-shadow: 0 0 0 0 #ffc94a; transform: scale(1.04); } 100% { box-shadow: 0 0 0 26px #ffc94a00; } }
+
+/* Battle buttons, the enemy's plan, and the boss's queries */
+button:active:not(:disabled) { transform: translateY(2px); filter: brightness(.92); } button.busy { cursor: progress; }
+.battle-actions > button { display: flex; align-items: center; gap: .6rem; min-width: 8.5rem; max-width: 15rem; padding: .5rem .9rem; text-align: left; background: var(--sheet); color: var(--ink); }
+.battle-actions > button span { display: flex; flex-direction: column; line-height: 1.25; } .battle-actions > button small { font-weight: 400; font-size: .78rem; color: var(--faded); }
+.battle-actions > button.chosen { background: var(--brass); }
+.intent { min-height: 1.6rem; margin-top: .45rem; padding: .1rem .5rem; border-radius: 4px; font-size: .875rem; font-weight: 700; }
+.intent.danger { background: var(--debit); color: #fff; } .intent.calm { background: #d3ecd6; }
+.console { width: min(620px, 100%); margin: 0 auto auto; border-radius: 6px; overflow: hidden; background: #171129ee; color: #d9d2ff; border: 1px solid #6e5cd0; }
+.console-title { padding: .25rem .8rem; background: #352a66; font-size: .8rem; font-weight: 700; } .console pre { min-height: 5.4rem; margin: 0; padding: .6rem .8rem; white-space: pre-wrap; overflow-wrap: anywhere; font: .85rem/1.35 Consolas, monospace; color: #8ff5e6; }
+.console-answer { min-height: 2rem; padding: .3rem .8rem .5rem; font-size: .875rem; } .turn-text:has(+ .console:not([hidden])) { margin-bottom: .6rem; visibility: hidden; }
+.floater.note { font-size: 1.5rem; color: #bfe0ff; }
+.loot { list-style: none; padding: 0; } .loot li { display: flex; align-items: center; gap: .5rem; margin-bottom: .3rem; }
+
+/* On wide screens the console fits between the two health bars. */
+@media (min-width: 1100px) { .console { position: absolute; top: 1rem; left: 50%; width: calc(100vw - 740px); max-width: 640px; transform: translateX(-50%); } .turn-text:has(+ .console:not([hidden])) { margin-bottom: auto; } }
+
 @media (max-width: 700px) {
+  .inventory { grid-template-columns: 1fr; } .preview { height: 220px; } .battle-actions > button { min-width: 47%; } .console pre { font-size: .72rem; min-height: 4rem; }
   .filters { grid-template-columns: 1fr 1fr; } .book header .gold { display: none; } .book nav { order: 3; flex-basis: 100%; } .book nav button { padding: .35rem .6rem; }
   .hud-box { width: 165px; padding: .5rem .7rem; } #minimap { width: 105px; height: 105px; } .hud-right { gap: .4rem; }
   .hud-right button { padding: .35rem .6rem; font-size: .85rem; } .fighter h2 { font-size: 1.05rem; }
-  .battle-actions > button { padding: .6rem 1rem; font-size: .95rem; } #area strong { font-size: 1.8rem; }
+  #area strong { font-size: 1.8rem; }
 }
 @media (prefers-reduced-motion: reduce) { #fade, .bar > div { transition: none; } }
