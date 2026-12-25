@@ -11,3 +11,4 @@ export const combatLogs = mongo.collection('combat_logs');
 export const spawnPoints = mongo.collection('spawn_points');
 export const defeatedSpawns = mongo.collection('defeated_spawns');
 export const playerState = mongo.collection('player_state');
+export const duels = mongo.collection('duels');

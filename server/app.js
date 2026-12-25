@@ -8,6 +8,7 @@ import { analyticsRoutes } from './routes/analytics.js';
 import { authRoutes } from './routes/auth.js';
 import { battleRoutes } from './routes/battle.js';
 import { characterRoutes } from './routes/character.js';
+import { duelRoutes } from './routes/duels.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { marketRoutes } from './routes/market.js';
 import { worldRoutes } from './routes/world.js';
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api', characterRoutes);
   app.use('/api', inventoryRoutes);
   app.use('/api', battleRoutes);
+  app.use('/api', duelRoutes);
   app.use('/api', marketRoutes);
   app.use('/api', analyticsRoutes);
   app.use('/api', worldRoutes);

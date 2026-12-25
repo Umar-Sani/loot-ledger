@@ -4,6 +4,7 @@ import { actionButton, bar, el, gold, showMessage } from './ui.js';
 import { createHero, preload, warmUp } from './world/assets.js';
 import { ARENA_SCENERY } from './world/arena.js';
 import { Battle } from './world/battle.js';
+import { Duel } from './world/duel.js';
 import { Effects } from './world/effects.js';
 import { Engine } from './world/engine.js';
 import { Explore } from './world/explore.js';
@@ -12,6 +13,7 @@ import { buildWorld } from './world/scenery.js';
 import { Sound } from './world/sound.js';
 import { generateWorld } from './world/worldgen.js';
 import { characterView, ledgerView } from './views/character.js';
+import { duelView } from './views/duel.js';
 import { forgeView } from './views/forge.js';
 import { inventoryView } from './views/inventory.js';
 import { loginView } from './views/login.js';
@@ -24,6 +26,7 @@ const engine = new Engine($('world'));
 const effects = new Effects(engine);
 const sound = new Sound();
 const battles = new Battle({ engine, effects, sound });
+const duels = new Duel({ engine, effects, sound });
 const world = generateWorld();
 let explore;
 let player;
@@ -83,10 +86,10 @@ async function refreshPlayer() {
 // ---------- Panels ----------
 
 const panelTabs = {
-  menu: { Stats: characterView, Inventory: inventoryView, Ledger: ledgerView, Rankings: leaderboardView, Settings: settingsView },
+  menu: { Stats: characterView, Inventory: inventoryView, Ledger: ledgerView, Duels: duelView, Rankings: leaderboardView, Settings: settingsView },
   market: marketTabs,
   forge: { Enhance: forgeView },
-  board: { Leaderboard: leaderboardView, Statistics: analyticsView },
+  board: { Leaderboard: leaderboardView, Duels: duelView, Statistics: analyticsView },
   settings: { Settings: settingsView },
 };
 const panelTitles = { menu: 'Menu', market: 'Marketplace', forge: 'Blacksmith', board: 'Leaderboard', settings: 'Settings' };
@@ -101,7 +104,7 @@ async function openPanel(id, tab = Object.keys(panelTabs[id])[0]) {
   }
   engine.paused = mode === 'panel'; // nothing moves behind a panel, so do not draw it
   const context = {
-    player, settings, sound, refresh: () => openPanel(id, tab), open: (name) => openPanel(id, name),
+    player, settings, sound, duelsChanged: checkDuels, refresh: () => openPanel(id, tab), open: (name) => openPanel(id, name),
     async playerChanged() {
       await refreshPlayer();
       const purse = $('panel').querySelector('header .gold');
@@ -189,6 +192,7 @@ window.addEventListener('pagehide', () => savePosition(true));
 async function encounter(monster) {
   if (mode !== 'world') return;
   mode = 'battle';
+  showInvitation(null);
   explore.setActive(false);
   sound.play('encounter');
   effects.burst(explore.position.clone().setY(1.2), { count: 40, colors: ['#ff6a5a', '#ffd36b'], speed: 6 });
@@ -247,6 +251,57 @@ async function returnToWorld() {
   mode = 'world';
 }
 
+// ---------- Duels ----------
+
+// Asks every few seconds whether someone challenges this player. This also tells
+// the server that the player is here and can be challenged.
+async function checkDuels() {
+  if (mode !== 'world' && mode !== 'panel') return;
+  const { duel } = await api('GET', '/duels');
+  if (mode !== 'world' && mode !== 'panel') return; // it changed while waiting for the answer
+  if (duel?.status === 'active') {
+    showInvitation(null);
+    closePanel();
+    await startDuel(duel);
+  } else showInvitation(duel);
+}
+setInterval(() => checkDuels().catch(() => {}), 3000);
+
+let shownInvitation;
+function showInvitation(duel) {
+  const box = $('invitation');
+  if (duel?._id === shownInvitation) return; // drawing it again would interrupt a click
+  shownInvitation = duel?._id;
+  box.hidden = !duel;
+  if (!duel) return;
+  const answer = (method, path) => async () => {
+    try {
+      await api(method, `/duels/${duel._id}${path}`);
+    } finally {
+      await checkDuels();
+    }
+  };
+  box.replaceChildren(...(duel.me === 1
+    ? [el('strong', {}, `${duel.names[0]} challenges you to a duel`), actionButton('Accept', answer('POST', '/accept')),
+      actionButton('Decline', answer('DELETE', ''), { class: 'quiet' })]
+    : [el('strong', {}, `Waiting for ${duel.names[1]} to accept`), actionButton('Cancel', answer('DELETE', ''), { class: 'quiet' })]));
+}
+
+async function startDuel(duel) {
+  mode = 'battle';
+  explore.setActive(false);
+  sound.play('encounter');
+  await fade(true);
+  $('hud').hidden = true;
+  explore.followHero = false;
+  explore.setVisible(false);
+  const running = duels.run({ duel });
+  setTimeout(() => fade(false), 60);
+  await running;
+  await Promise.all([fade(true), returnToWorld()]);
+  fade(false);
+}
+
 // ---------- Title screen ----------
 
 async function enterWorld() {
@@ -278,6 +333,7 @@ async function leaveWorld() {
 
 async function showTitle() {
   mode = 'title';
+  showInvitation(null);
   explore.followHero = false;
   $('labels').hidden = true;
   engine.wantedView = 11;
@@ -314,7 +370,7 @@ async function start() {
   $('hud-buttons').append(
     actionButton('Menu', () => { if (mode === 'world') openPanel('menu'); }),
     actionButton('Inventory', () => { if (mode === 'world') openPanel('menu', 'Inventory'); }));
-  window.lootledger = { engine, explore, battles, effects }; // for trying things in the browser console
+  window.lootledger = { engine, explore, battles, duels, effects }; // for trying things in the browser console
   await showTitle();
   // The first drawing of each model is slow, so do it now instead of in a battle.
   warmUp(engine, ARENA_SCENERY).catch((error) => console.warn('Could not prepare the battles:', error));

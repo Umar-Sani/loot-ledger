@@ -153,6 +153,31 @@ export function resolveTurn({ battle, player, monsters, moves, action, target = 
   };
 }
 
+// One round of a duel. Both players chose in secret, and both act at the same time.
+// winner is the number of the winning fighter, null for a draw, or undefined if the duel goes on.
+export function resolveDuel({ fighters, choices, turns, turnNo }, random = Math.random) {
+  const blows = fighters.map((fighter, i) => {
+    const other = 1 - i;
+    const skill = choices[i].action === 'skill' ? fighter.skill : null;
+    const hit = strike(fighter, { hp: fighters[other].hp, defense: fighters[other].defense, blocks: choices[other].block },
+      skill?.power ?? 1, random, { breaksBlock: skill?.breaksBlock });
+    return { ...(skill && { skill: skill._id, skillName: skill.name }), ...hit };
+  });
+  const after = fighters.map((fighter, i) => {
+    let hp = fighter.hp - blows[1 - i].dealt;
+    const usesSkill = choices[i].action === 'skill';
+    if (usesSkill && hp > 0) {
+      blows[i].healed = skillHeals(fighter.skill, blows[i].dealt, hp, fighter.maxHp, turns.map((past) => past.hp[i]));
+      hp += blows[i].healed;
+    }
+    return { ...fighter, hp, skillWait: waitAfter(fighter.skillWait, usesSkill, fighter.skill?.cooldown),
+      blockWait: waitAfter(fighter.blockWait, choices[i].block) };
+  });
+  const [first, second] = after.map(({ hp }) => hp > 0);
+  return { fighters: after, turn: { n: turnNo + 1, blows, hp: after.map(({ hp }) => hp) },
+    winner: first && second ? undefined : first ? 0 : second ? 1 : null };
+}
+
 // Every enemy pays its share.
 export function rollReward(monsters, random = Math.random, firstWin = false) {
   const strength = hordeStrength(monsters.length);

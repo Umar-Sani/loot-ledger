@@ -68,6 +68,9 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 @keyframes announce { 12%, 75% { opacity: 1; } 100% { opacity: 0; } }
 #prompt { bottom: 14%; left: 50%; transform: translateX(-50%); }
 
+#invitation { position: fixed; bottom: 5.5rem; left: 50%; z-index: 4; transform: translateX(-50%); display: flex; align-items: center; gap: .7rem; padding: .7rem 1rem; border-radius: 6px; background: var(--sheet); color: var(--ink); border: 2px solid var(--brass); box-shadow: 0 6px 24px #0007; }
+.leave-duel { align-self: center; margin-top: .6rem; padding: .3rem .8rem; font-size: .85rem; }
+
 #battle { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; padding: 1rem; }
 #battle button { pointer-events: auto; }
 .fighters { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }

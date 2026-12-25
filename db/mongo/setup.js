@@ -43,6 +43,14 @@ const validators = {
     properties: { expiresAt: { bsonType: 'date' } },
   },
   player_state: { bsonType: 'object', required: ['updatedAt'] },
+  duels: {
+    bsonType: 'object',
+    required: ['players', 'status', 'turnNo', 'turns', 'createdAt'],
+    properties: {
+      players: { bsonType: 'array', minItems: 2, maxItems: 2 }, // the challenger first
+      status: { enum: ['invited', 'active', 'finished'] },
+    },
+  },
   combat_logs: {
     bsonType: 'object',
     required: ['userId', 'monsterId', 'status', 'playerHp', 'enemies', 'turnNo', 'turns', 'settled', 'startedAt'],
@@ -87,6 +95,16 @@ export async function createWorldIndexes(db) {
   await defeated.createIndex({ expiresAt: 1 }, { name: 'expire', expireAfterSeconds: 0 });
 }
 
+export async function createDuelIndexes(db) {
+  const duels = db.collection('duels');
+  // Unique, on a list: no player can be in two open duels, as challenger or opponent.
+  await duels.createIndex({ players: 1 },
+    { name: 'one_open_duel', unique: true, partialFilterExpression: { status: { $in: ['invited', 'active'] } } });
+  // TTL and partial: invitations that nobody answers disappear after two minutes.
+  await duels.createIndex({ createdAt: 1 },
+    { name: 'forget_invitations', expireAfterSeconds: 120, partialFilterExpression: { status: 'invited' } });
+}
+
 export async function loadGameData(db) {
   for (const [name, documents] of [['item_templates', items], ['monsters', monsters], ['spawn_points', spawns]]) {
     await db.collection(name).bulkWrite(documents.map((document) => (
@@ -100,5 +118,6 @@ export async function setupMongo(db) {
   await createCollections(db);
   await createIndexes(db);
   await createWorldIndexes(db);
+  await createDuelIndexes(db);
   await loadGameData(db);
 }

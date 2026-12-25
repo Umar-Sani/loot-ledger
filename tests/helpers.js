@@ -8,7 +8,7 @@ process.env.MONGO_DATABASE = name;
 
 const { dropDatabases, prepareDatabases } = await import('../scripts/databases.js');
 export const { pool, query, transaction } = await import('../server/db/postgres.js');
-export const { mongo, mongoClient, combatLogs, defeatedSpawns, itemTemplates, monsters, playerState, spawnPoints } = await import('../server/db/mongo.js');
+export const { mongo, mongoClient, combatLogs, defeatedSpawns, duels, itemTemplates, monsters, playerState, spawnPoints } = await import('../server/db/mongo.js');
 
 export const resetDatabases = () => prepareDatabases({
   postgresName: name, mongoName: name, reset: true,
