@@ -10,6 +10,9 @@ const KEYS = { w: [-1, -1], arrowup: [-1, -1], s: [1, 1], arrowdown: [1, 1],
   a: [-1, 1], arrowleft: [-1, 1], d: [1, -1], arrowright: [1, -1] };
 const TO_CAMERA = new THREE.Vector3(1, 1.05, 1).normalize();
 
+// Where the others in a horde walk, next to their leader.
+const FORMATION = [[0, 0], [1.3, -0.9], [-1.3, -0.9], [0, -1.9]];
+
 export class Explore {
   // events: { encounter(spawn), use(placeId), area(area), prompt(place), moved() }
   constructor({ engine, effects, sound, scenery, events }) {
@@ -85,7 +88,7 @@ export class Explore {
     this.scenery.group.visible = visible;
     this.labels.hidden = !visible;
     if (this.hero) this.hero.root.visible = visible;
-    for (const monster of this.monsters) if (monster.actor) monster.actor.root.visible = visible;
+    for (const { actors } of this.monsters) for (const actor of actors) actor.root.visible = visible;
   }
 
   setHero(actor) {
@@ -111,12 +114,14 @@ export class Explore {
 
   // Receives which monsters are alive from the server.
   setSpawns({ spawns, monsters }) {
+    this.infos = new Map(monsters.map((info) => [info._id, info]));
     for (const spawn of spawns) {
       let monster = this.monsters.find((known) => known.spawn._id === spawn._id);
       if (!monster) {
-        const info = monsters.find((candidate) => candidate._id === spawn.monsterId);
-        monster = { spawn, info, position: new THREE.Vector3(spawn.x, 0, spawn.z), rest: Math.random() * 3,
-          label: this.addLabel(`${info.name}, level ${info.level}`, 'monster') };
+        const info = this.infos.get(spawn.monsterId);
+        const size = 1 + (spawn.helpers?.length ?? 0);
+        monster = { spawn, info, actors: [], position: new THREE.Vector3(spawn.x, 0, spawn.z), rest: Math.random() * 3,
+          label: this.addLabel(`${info.name}${size > 1 ? ` horde of ${size}` : ''}, level ${info.level}`, size > 1 ? 'monster horde' : 'monster') };
         this.monsters.push(monster);
       }
       monster.returnsAt = performance.now() + spawn.returnsInMs;
@@ -125,8 +130,8 @@ export class Explore {
   }
 
   hide(monster) {
-    monster.actor?.dispose();
-    monster.actor = null;
+    for (const actor of monster.actors) actor.dispose();
+    monster.actors = [];
     monster.label.hidden = true;
   }
 
@@ -134,20 +139,34 @@ export class Explore {
     monster.loading = true;
     this.creating = true;
     try {
-      const actor = await createMonster(monster.spawn.monsterId);
-      monster.position.set(monster.spawn.x, 0, monster.spawn.z);
-      actor.root.position.copy(monster.position);
-      actor.root.rotation.y = Math.random() * 6;
-      actor.root.visible = this.scenery.group.visible;
-      this.engine.scene.add(actor.root);
-      monster.actor = actor;
-      if (sparkle && actor.root.visible) {
+      const { spawn } = monster;
+      const actors = await Promise.all([spawn.monsterId, ...(spawn.helpers ?? [])].map(createMonster));
+      monster.position.set(spawn.x, 0, spawn.z);
+      const turn = Math.random() * 6;
+      const { visible } = this.scenery.group;
+      for (const actor of actors) {
+        actor.root.rotation.y = turn;
+        actor.root.visible = visible;
+        this.engine.scene.add(actor.root);
+      }
+      monster.actors = actors;
+      this.placeHorde(monster);
+      if (sparkle && visible) {
         this.effects.burst(monster.position.clone().setY(0.6), { count: 30, colors: ['#b9a7ff', '#ffffff'], up: 3, gravity: 3 });
       }
     } finally {
       monster.loading = false;
       this.creating = false;
     }
+  }
+
+  // The leader stands at the monster's position, and the others around it.
+  placeHorde({ actors, position }) {
+    const { y } = actors[0].root.rotation;
+    actors.forEach(({ root }, i) => {
+      const [side, behind] = FORMATION[i];
+      root.position.set(position.x + Math.cos(y) * side + Math.sin(y) * behind, 0, position.z - Math.sin(y) * side + Math.cos(y) * behind);
+    });
   }
 
   update(dt) {
@@ -231,7 +250,8 @@ export class Explore {
   updateMonsters(dt) {
     const now = performance.now();
     for (const monster of this.monsters) {
-      const { actor, spawn, info, position } = monster;
+      const { actors, spawn, info, position } = monster;
+      const [actor] = actors;
       const distance = position.distanceTo(this.position);
       if (!actor) {
         // Created when the hero comes near, one at a time, so that no frame has much to do.
@@ -241,16 +261,16 @@ export class Explore {
         continue;
       }
       // Far away monsters are not drawn or animated, to save work.
-      actor.root.visible = distance < 25;
+      for (const one of actors) one.root.visible = distance < 25;
       if (!actor.root.visible) continue;
-      actor.update(dt);
+      for (const one of actors) one.update(dt);
 
       const fromHome = Math.hypot(this.position.x - spawn.x, this.position.z - spawn.z);
       const chasing = this.active && this.safe === 0 && distance < 5.5 && fromHome < 10;
       if (chasing) {
         monster.goal = this.position;
       } else if (!monster.goal || monster.goal === this.position) {
-        actor.play('idle');
+        for (const one of actors) one.play('idle');
         monster.rest -= dt;
         if (monster.rest < 0) {
           const [angle, reach] = [Math.random() * Math.PI * 2, 1 + Math.random() * 3.5];
@@ -274,10 +294,12 @@ export class Explore {
       direction.normalize();
       position.addScaledVector(direction, (chasing ? 3.9 : 1.2) * dt);
       resolveCollisions(position, this.scenery.colliders, 0.5);
-      actor.root.position.copy(position);
-      actor.face(direction.x, direction.z, dt);
-      actor.play(chasing ? 'run' : 'walk');
-      actor.current.setEffectiveTimeScale(info._id === 'wolf' && !chasing ? 1.4 : 1);
+      for (const one of actors) {
+        one.face(direction.x, direction.z, dt);
+        one.play(chasing ? 'run' : 'walk');
+        one.current.setEffectiveTimeScale(info._id === 'wolf' && !chasing ? 1.4 : 1);
+      }
+      this.placeHorde(monster);
     }
   }
 
@@ -324,7 +346,7 @@ export class Explore {
       node.style.transform = `translate(${screen.x}px, ${screen.y}px) translate(-50%, -100%)`;
     };
     for (const monster of this.monsters) {
-      if (monster.actor) put(monster.label, monster.position.x, monster.actor.height + 0.4, monster.position.z, 13);
+      if (monster.actors.length) put(monster.label, monster.position.x, monster.actors[0].height + 0.4, monster.position.z, 13);
     }
     PLACES.forEach((place, i) => put(this.placeLabels[i], ...place.sign, 16));
   }
@@ -366,7 +388,7 @@ export class Explore {
       map.fill();
     };
     for (const place of PLACES) dot(place.x, place.z, '#ffe08a', 2.6);
-    for (const monster of this.monsters) if (monster.actor) dot(monster.position.x, monster.position.z, '#d63c2b', 2.2);
+    for (const monster of this.monsters) if (monster.actors.length) dot(monster.position.x, monster.position.z, '#d63c2b', 2.2);
     dot(this.position.x, this.position.z, '#17301f', 3.4);
     dot(this.position.x, this.position.z, '#fff', 2.4);
   }

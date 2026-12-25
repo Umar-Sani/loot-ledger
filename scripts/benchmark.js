@@ -95,7 +95,7 @@ try {
       const won = n % 3 !== 0;
       return {
         userId: 1 + (n * 7919) % PLAYERS, monsterId: monsterIds[n % 5], status: won ? 'won' : 'lost',
-        playerHp: won ? 40 : 0, playerMaxHp: 100, monsterHp: won ? 0 : 20, monsterMaxHp: 60, turnNo: 5,
+        playerHp: won ? 40 : 0, playerMaxHp: 100, enemies: [{ monsterId: monsterIds[n % 5], hp: won ? 0 : 20, maxHp: 60 }], turnNo: 5,
         turns: Array.from({ length: 5 }, (_, t) => ({ n: t + 1, action: 'attack', dealt: 12, taken: 9 })),
         reward: { gold: 10, xp: 30, loot: [] }, settled: true,
         startedAt: new Date(Date.UTC(2026, 0, 1) + n * 60_000),

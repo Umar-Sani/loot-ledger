@@ -48,7 +48,7 @@ export const items = [
 
   skill('power_strike', 'Power Strike', 'common', 1.5, 3, 'One heavy blow'),
   skill('soul_drain', 'Soul Drain', 'uncommon', 1.3, 3, 'Heals you by half of the damage', { drain: 0.5 }),
-  skill('whirlwind', 'Whirlwind', 'rare', 1.9, 3, 'Spins through the enemy and breaks its guard', { breaksGuard: true }),
+  skill('whirlwind', 'Whirlwind', 'rare', 1.9, 3, 'Hits every enemy, and cannot be blocked', { hitsAll: true, breaksBlock: true }),
   skill('dragon_breath', 'Dragon Breath', 'legendary', 2.4, 4, 'The fire of the Ancient Dragon'),
   skill('rollback', 'ROLLBACK', 'legendary', 1.2, 5, 'Restores your best health from the last 3 turns', { rollback: 3 }),
 ];

@@ -30,13 +30,13 @@ test('prices and moving average are calculated from trades', async () => {
 test('battle reports count wins, defeats and moves', async () => {
   const send = await app.player('reporter');
   const log = (status, actions) => ({
-    userId: send.id, monsterId: 'orc', status, playerHp: 0, monsterHp: 0, turnNo: actions.length, settled: true,
+    userId: send.id, monsterId: 'orc', status, playerHp: 0, enemies: [{ monsterId: 'orc', hp: 0 }], turnNo: actions.length, settled: true,
     startedAt: new Date(), turns: actions.map((action, i) => ({ n: i + 1, action, dealt: action === 'attack' ? 10 : 0, taken: 0 })),
   });
-  await combatLogs.insertMany([log('won', ['attack', 'attack']), log('lost', ['attack', 'defend', 'attack', 'defend'])]);
+  await combatLogs.insertMany([log('won', ['attack', 'attack']), log('lost', ['attack', 'skill', 'attack', 'skill'])]);
   const { body } = await send('GET', '/analytics');
   assert.deepEqual(body.monsters, [
     { _id: 'orc', battles: 2, name: 'Orc Warlord', playersDefeated: 1, winRate: 50, averageTurns: 3 }]);
   assert.deepEqual(body.actions, [
-    { _id: 'attack', used: 4, averageDamage: 10 }, { _id: 'defend', used: 2, averageDamage: 0 }]);
+    { _id: 'attack', used: 4, averageDamage: 10 }, { _id: 'skill', used: 2, averageDamage: 0 }]);
 });

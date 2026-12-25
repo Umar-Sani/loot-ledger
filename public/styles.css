@@ -70,7 +70,7 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 
 #battle { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; padding: 1rem; }
 #battle button { pointer-events: auto; }
-.fighters { display: flex; justify-content: space-between; gap: 1rem; }
+.fighters { display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
 .fighter { width: min(340px, 48%); padding: .7rem .9rem; border-radius: 6px; background: var(--sheet); }
 .fighter h2 { margin-bottom: .3rem; }
 .turn-text { margin: 1rem auto auto; font: 700 1.7rem Constantia, Georgia, serif; color: #fff; text-shadow: 0 2px 8px #000c; }
@@ -125,13 +125,14 @@ html, body { height: 100%; overflow: hidden; background: #223a2b; }
 .levels { display: flex; gap: .3rem; } .levels i { width: 1.5rem; height: .45rem; border-radius: 2px; background: #c6d6c4; } .levels .full { background: var(--brass); }
 .improved { animation: forged .7s ease-out; } @keyframes forged { 0% { box-shadow: 0 0 0 0 #ffc94a; transform: scale(1.04); } 100% { box-shadow: 0 0 0 26px #ffc94a00; } }
 
-/* Battle buttons, the enemy's plan, and the boss's queries */
+/* Battle buttons, hordes, and the boss's queries */
 button:active:not(:disabled) { transform: translateY(2px); filter: brightness(.92); } button.busy { cursor: progress; }
 .battle-actions > button { display: flex; align-items: center; gap: .6rem; min-width: 8.5rem; max-width: 15rem; padding: .5rem .9rem; text-align: left; background: var(--sheet); color: var(--ink); }
 .battle-actions > button span { display: flex; flex-direction: column; line-height: 1.25; } .battle-actions > button small { font-weight: 400; font-size: .78rem; color: var(--faded); }
 .battle-actions > button.chosen { background: var(--brass); }
-.intent { min-height: 1.6rem; margin-top: .45rem; padding: .1rem .5rem; border-radius: 4px; font-size: .875rem; font-weight: 700; }
-.intent.danger { background: var(--debit); color: #fff; } .intent.calm { background: #d3ecd6; }
+.battle-actions > .switch { border: 2px dashed #7d9a88; } .battle-actions > .switch[aria-pressed="true"] { border: 2px solid #1f6fb5; background: #d5eaff; }
+.fighter.horde { padding: .35rem; } .enemy-row { display: block; width: 100%; padding: .15rem .5rem .35rem; text-align: left; background: none; color: var(--ink); border: 2px solid transparent; }
+.enemy-row strong { float: left; font-size: .9rem; } .enemy-row .small { font-weight: 400; text-align: right; } .enemy-row .bar { clear: both; height: 9px; } .enemy-row[aria-pressed="true"] { border-color: var(--brass); background: #fff6; } .enemy-row:disabled { opacity: .4; }
 .console { width: min(620px, 100%); margin: 0 auto auto; border-radius: 6px; overflow: hidden; background: #171129ee; color: #d9d2ff; border: 1px solid #6e5cd0; }
 .console-title { padding: .25rem .8rem; background: #352a66; font-size: .8rem; font-weight: 700; } .console pre { min-height: 5.4rem; margin: 0; padding: .6rem .8rem; white-space: pre-wrap; overflow-wrap: anywhere; font: .85rem/1.35 Consolas, monospace; color: #8ff5e6; }
 .console-answer { min-height: 2rem; padding: .3rem .8rem .5rem; font-size: .875rem; } .turn-text:has(+ .console:not([hidden])) { margin-bottom: .6rem; visibility: hidden; }

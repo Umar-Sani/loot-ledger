@@ -9,6 +9,43 @@ export function damage(attack, defense, multiplier, random) {
   return Math.max(1, Math.round(base * multiplier * variation));
 }
 
+// Blocking and drinking a potion do not use up the turn. They need this many
+// rounds to recharge instead.
+export const RECHARGE = 3;
+export const waitAfter = (wait, used, length = RECHARGE) => (used ? length : Math.max(0, wait - 1));
+
+// Enemies in a horde are weaker, because there are more of them.
+export const hordeStrength = (size) => [1, 0.7, 0.55, 0.45][size - 1];
+
+// One hit, by anyone on anyone. A block stops it completely.
+//   by: { attack, weapon, critChance }     on: { hp, defense, tricks, blocks, monsterId }
+export function strike(by, on, multiplier, random, { canDodge = true, breaksBlock = false } = {}) {
+  const { weapon } = by;
+  const tricks = on.tricks ?? {};
+  if (canDodge && weapon?.range !== 'ranged' && random() < (tricks.dodge ?? 0)) return { dealt: 0, dodged: true };
+  if (on.blocks && !breaksBlock) return { dealt: 0, blocked: true };
+
+  const critical = random() < (by.critChance ?? weapon?.critChance ?? 0.05);
+  let total = multiplier * (critical ? 1.5 : 1);
+  if (weapon?.range === 'melee') total *= 1.1;
+  if (weapon?.range === 'ranged' && tricks.flying) total *= 1.25;
+  const bonus = weapon?.bonusVs && weapon.bonusVs.monsterId === on.monsterId ? weapon.bonusVs.damage : 0;
+  const defense = weapon?.range === 'magic' ? on.defense / 2 : on.defense;
+  const dealt = Math.min(on.hp, damage(by.attack + bonus, defense, total, random));
+  return { dealt, ...(critical && { critical }) };
+}
+
+// How much a skill heals its user. recentHp: their health after each earlier round.
+export function skillHeals(skill, dealt, hp, maxHp, recentHp) {
+  let heals = skill.drain ? Math.round(dealt * skill.drain) : 0;
+  if (skill.rollback) {
+    // A battle that only just began started at full health.
+    const best = recentHp.length < skill.rollback ? maxHp : Math.max(...recentHp.slice(-skill.rollback));
+    heals = best - hp;
+  }
+  return Math.max(0, Math.min(heals, maxHp - hp));
+}
+
 // Picks at most one special ability.
 function chooseAbility(abilities, random) {
   let roll = random();
@@ -19,136 +56,114 @@ function chooseAbility(abilities, random) {
   return null;
 }
 
-// What defending does. It is weak against ordinary attacks and strong against
-// special ones, and the player can see which is coming.
-export const GUARD = {
-  normal: { taken: 0.6, counter: 0.2 },
-  special: { taken: 0.25, counter: 1 },
-};
-
-// The monster decides its NEXT move at the end of every turn. The player sees it,
-// so choosing between Attack and Defend is a real decision.
-// state: { potions, guarding, rolledBack }
-export function chooseIntent(monster, monsterHp, state, random = Math.random) {
-  const tricks = monster.tricks ?? {};
-  const weak = monsterHp < monster.hp * 0.4;
-  if (monster.queries) {
-    if (weak && !state.rolledBack) return { type: 'query', id: 'rollback', name: 'ROLLBACK' };
-    if (random() < tricks.queryChance) {
-      const id = monster.queries[Math.floor(random() * monster.queries.length)];
-      return { type: 'query', id };
-    }
-    return { type: 'attack' };
-  }
-  if (weak && state.potions > 0 && random() < 0.6) return { type: 'heal' };
-  if (tricks.guard && !state.guarding && random() < tricks.guard) return { type: 'guard' };
-  const ability = chooseAbility(monster.abilities ?? [], random);
-  return ability ? { type: 'ability', name: ability.name, multiplier: ability.multiplier } : { type: 'attack' };
+export function newEnemy(monster, hordeSize = 1) {
+  const hp = Math.round(monster.hp * hordeStrength(hordeSize));
+  return { monsterId: monster._id, hp, maxHp: hp, potions: monster.tricks?.potions ?? 0, blockWait: 0, rolledBack: false };
 }
 
-export const newMonsterState = (monster) => ({ potions: monster.tricks?.potions ?? 0, guarding: false, rolledBack: false });
-
-// Works out one turn: the player acts, then the monster does what it planned.
-// queryResult is the outcome of the boss's database query, if it planned one.
-export function resolveTurn({ battle, player, monster, action, potion, queryResult }, random = Math.random) {
-  let { playerHp, monsterHp } = battle;
-  const state = { ...newMonsterState(monster), ...battle.monsterState };
-  const intent = battle.intent ?? { type: 'attack' };
+// What an enemy does this round. It is chosen after the player has decided, and
+// is never saved or sent beforehand, so it is always a surprise.
+export function chooseMove(monster, enemy, random = Math.random) {
   const tricks = monster.tricks ?? {};
-  const { weapon, skill } = player;
-  const turn = { n: battle.turnNo + 1, action, dealt: 0, taken: 0 };
-  let skillCooldown = Math.max(0, (battle.skillCooldown ?? 0) - (action === 'defend' ? 2 : 1));
-
-  // One hit by the player, with the strengths of the weapon's range.
-  function strike(multiplier, { canDodge = true, breaksGuard = false } = {}) {
-    const range = weapon?.range;
-    if (canDodge && range !== 'ranged' && random() < (tricks.dodge ?? 0)) {
-      turn.dodged = true;
-      return 0;
+  const weak = enemy.hp < enemy.maxHp * 0.4;
+  const blocks = Boolean(tricks.guard) && enemy.blockWait === 0 && random() < tricks.guard;
+  if (monster.queries) {
+    if (weak && !enemy.rolledBack) return { blocks, type: 'query', id: 'rollback' };
+    if (random() < tricks.queryChance) {
+      return { blocks, type: 'query', id: monster.queries[Math.floor(random() * monster.queries.length)] };
     }
-    const bonus = weapon?.bonusVs?.monsterId === monster._id ? weapon.bonusVs.damage : 0;
-    const critical = random() < (weapon?.critChance ?? 0.05);
-    if (critical) turn.critical = true;
-    let total = multiplier * (critical ? 1.5 : 1);
-    if (range === 'melee') total *= 1.1;
-    if (range === 'ranged' && tricks.flying) total *= 1.25;
-    if (state.guarding && !breaksGuard) {
-      total *= 0.5;
-      turn.blocked = true;
-    }
-    const defense = range === 'magic' ? monster.defense / 2 : monster.defense;
-    return Math.min(monsterHp, damage(player.totalAttack + bonus, defense, total, random));
+    return { blocks, type: 'attack' };
   }
+  if (weak && enemy.potions > 0 && random() < 0.6) return { blocks, type: 'heal' };
+  const ability = chooseAbility(monster.abilities ?? [], random);
+  return ability ? { blocks, type: 'ability', name: ability.name, multiplier: ability.multiplier } : { blocks, type: 'attack' };
+}
 
-  if (action === 'attack') {
-    turn.dealt = strike(1);
-    monsterHp -= turn.dealt;
-  } else if (action === 'skill') {
+// Works out one round: the player acts, then every living enemy does.
+//   monsters and moves are in the same order as battle.enemies
+//   action is 'attack' or 'skill'; block and potion are extras that go with it
+//   a boss's move also holds `result`, the outcome of its database query
+export function resolveTurn({ battle, player, monsters, moves, action, target = 0, block = false, potion }, random = Math.random) {
+  const { weapon, skill } = player;
+  const enemies = battle.enemies.map((enemy, i) => ({ ...enemy, blockWait: waitAfter(enemy.blockWait, moves[i].blocks) }));
+  const strength = hordeStrength(enemies.length);
+  const usesSkill = action === 'skill';
+  let { playerHp } = battle;
+  const turn = { n: battle.turnNo + 1, action, target, hits: [], moves: [], dealt: 0, taken: 0 };
+  if (block) turn.block = true;
+
+  // 1. The potion, then the attack or skill.
+  if (potion) {
+    turn.potion = { name: potion.name, healed: Math.min(potion.heals, battle.playerMaxHp - playerHp) };
+    playerHp += turn.potion.healed;
+  }
+  for (const [i, enemy] of enemies.entries()) {
+    if (enemy.hp === 0 || (i !== target && !(usesSkill && skill.hitsAll))) continue;
+    const { defense, tricks } = monsters[i];
+    const hit = strike({ attack: player.totalAttack, weapon },
+      { hp: enemy.hp, defense, tricks, blocks: moves[i].blocks, monsterId: enemy.monsterId },
+      usesSkill ? skill.power : 1, random, { canDodge: !usesSkill, breaksBlock: usesSkill && skill.breaksBlock });
+    enemy.hp -= hit.dealt;
+    turn.dealt += hit.dealt;
+    turn.hits.push({ enemy: i, ...hit });
+  }
+  if (usesSkill) {
     turn.skill = skill._id;
     turn.skillName = skill.name;
-    turn.dealt = strike(skill.power, { canDodge: false, breaksGuard: skill.breaksGuard });
-    monsterHp -= turn.dealt;
-    let heals = skill.drain ? Math.round(turn.dealt * skill.drain) : 0;
-    if (skill.rollback) heals = bestRecent(battle, 'playerHp', 'playerMaxHp', skill.rollback) - playerHp;
-    turn.healed = Math.max(0, Math.min(heals, battle.playerMaxHp - playerHp));
-    playerHp += turn.healed;
-    skillCooldown = skill.cooldown;
-  } else if (action === 'potion') {
-    turn.healed = Math.min(potion.heals, battle.playerMaxHp - playerHp);
-    turn.potion = potion.name;
+    turn.healed = skillHeals(skill, turn.dealt, playerHp, battle.playerMaxHp, (battle.turns ?? []).map((past) => past.playerHp));
     playerHp += turn.healed;
   }
-  state.guarding = false; // a guard lasts for one action
 
-  if (monsterHp > 0) {
-    turn.move = intent.type;
-    if (intent.type === 'heal') {
-      turn.monsterHealed = Math.min(tricks.heals, monster.hp - monsterHp);
-      monsterHp += turn.monsterHealed;
-      state.potions -= 1;
-    } else if (intent.type === 'guard') {
-      state.guarding = true;
-    } else if (intent.id === 'rollback') {
-      turn.query = queryResult;
-      turn.monsterHealed = Math.max(0, Math.min(queryResult.restoreTo, monster.hp) - monsterHp);
-      monsterHp += turn.monsterHealed;
-      state.rolledBack = true;
+  // 2. The enemies. The player's block stops the first attack of the round.
+  let blocking = block;
+  for (const [i, enemy] of enemies.entries()) {
+    if (enemy.hp === 0 || playerHp === 0) continue;
+    const { type, name, multiplier, result } = moves[i];
+    const move = { enemy: i, type };
+    if (result) move.query = result;
+    if (type === 'heal') {
+      move.healed = Math.min(monsters[i].tricks.heals, enemy.maxHp - enemy.hp);
+      enemy.potions -= 1;
+    } else if (moves[i].id === 'rollback') {
+      move.healed = Math.max(0, Math.min(result.restoreTo, enemy.maxHp) - enemy.hp);
+      enemy.rolledBack = true;
     } else {
-      const special = intent.type !== 'attack';
-      const guard = action === 'defend' ? GUARD[special ? 'special' : 'normal'] : null;
-      const multiplier = queryResult?.multiplier ?? intent.multiplier ?? 1;
-      turn.taken = Math.min(playerHp,
-        damage(monster.attack, player.totalDefense, multiplier * (guard?.taken ?? 1), random));
-      if (queryResult) turn.query = queryResult;
-      if (special) turn.ability = queryResult?.name ?? intent.name;
-      playerHp -= turn.taken;
-      if (guard && playerHp > 0) {
-        turn.countered = Math.min(monsterHp, damage(player.totalAttack, monster.defense, guard.counter, random));
-        if (special) turn.perfect = true;
-        monsterHp -= turn.countered;
-      }
+      if (type !== 'attack') move.ability = result?.name ?? name;
+      const hit = strike({ attack: monsters[i].attack, critChance: 0 },
+        { hp: playerHp, defense: player.totalDefense, blocks: blocking },
+        (result?.multiplier ?? multiplier ?? 1) * strength, random);
+      Object.assign(move, hit);
+      if (hit.blocked) blocking = false;
+      playerHp -= hit.dealt;
+      turn.taken += hit.dealt;
     }
+    enemy.hp += move.healed ?? 0;
+    turn.moves.push(move);
   }
-  Object.assign(turn, { playerHp, monsterHp }); // health after the turn, which rollbacks read later
 
-  const status = monsterHp === 0 ? 'won' : playerHp === 0 ? 'lost' : 'active';
-  return { playerHp, monsterHp, status, turn, skillCooldown, monsterState: state,
-    intent: status === 'active' ? chooseIntent(monster, monsterHp, state, random) : null };
-}
-
-// The best health in the last few turns. A battle that just began started at full health.
-function bestRecent(battle, field, maximum, count) {
-  const turns = battle.turns ?? [];
-  const recent = turns.slice(-count).map((turn) => turn[field] ?? 0);
-  return Math.max(battle[field], ...recent, turns.length < count ? battle[maximum] : 0);
-}
-
-export function rollReward(monster, random = Math.random, firstWin = false) {
-  const loot = monster.loot.filter((drop) => random() < drop.chance).map((drop) => drop.templateId);
-  if (firstWin && monster.firstWin && !loot.includes(monster.firstWin)) loot.unshift(monster.firstWin);
+  // Health after the round. The rollbacks read these later.
+  Object.assign(turn, { playerHp, enemyHp: enemies.map((enemy) => enemy.hp) });
+  const won = enemies.every((enemy) => enemy.hp === 0);
   return {
-    gold: between(monster.rewards.goldMin, monster.rewards.goldMax, random),
-    xp: monster.rewards.xp,
+    playerHp, enemies, turn,
+    status: won ? 'won' : playerHp === 0 ? 'lost' : 'active',
+    skillWait: waitAfter(battle.skillWait, usesSkill, skill?.cooldown),
+    blockWait: waitAfter(battle.blockWait, block),
+    potionWait: waitAfter(battle.potionWait, potion),
+  };
+}
+
+// Every enemy pays its share.
+export function rollReward(monsters, random = Math.random, firstWin = false) {
+  const strength = hordeStrength(monsters.length);
+  const loot = monsters.flatMap((monster) => monster.loot)
+    .filter((drop) => random() < drop.chance * strength).map((drop) => drop.templateId);
+  const trophy = monsters[0].firstWin;
+  if (firstWin && trophy && !loot.includes(trophy)) loot.unshift(trophy);
+  const total = (valueOf) => monsters.reduce((sum, monster) => sum + Math.round(valueOf(monster.rewards) * strength), 0);
+  return {
+    gold: total(({ goldMin, goldMax }) => between(goldMin, goldMax, random)),
+    xp: total(({ xp }) => xp),
     loot,
   };
 }

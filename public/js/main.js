@@ -2,7 +2,8 @@
 import { api } from './api.js';
 import { actionButton, bar, el, gold, showMessage } from './ui.js';
 import { createHero, preload, warmUp } from './world/assets.js';
-import { ARENA_SCENERY, Battle } from './world/battle.js';
+import { ARENA_SCENERY } from './world/arena.js';
+import { Battle } from './world/battle.js';
 import { Effects } from './world/effects.js';
 import { Engine } from './world/engine.js';
 import { Explore } from './world/explore.js';
@@ -215,9 +216,9 @@ async function fight(battle) {
   explore.followHero = false;
   explore.setVisible(false);
   // Where the monster lives decides how the arena looks, also when a battle is resumed.
-  const { info } = explore.monsters.find((monster) => monster.info._id === battle.monsterId);
   const home = explore.monsters.find(({ spawn }) => spawn._id === battle.spawnId)?.spawn ?? explore.position;
-  const running = battles.run({ battle, player, settings, info, area: areaAt(home.x, home.z) });
+  const running = battles.run({ battle, player, settings, area: areaAt(home.x, home.z),
+    infos: battle.enemies.map((enemy) => explore.infos.get(enemy.monsterId)) });
   setTimeout(() => fade(false), 60);
   const result = await running;
   if (result.status === 'lost') {

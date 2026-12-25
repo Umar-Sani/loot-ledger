@@ -1,42 +1,77 @@
 // Pure rules, no database needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addXp, chooseIntent, damage, resolveTurn, rollReward } from '../server/game/combat.js';
+import { addXp, chooseMove, damage, newEnemy, resolveTurn, rollReward } from '../server/game/combat.js';
 
-const middle = () => 0.5; // no criticals, no abilities, exactly 100% damage
-const monster = { _id: 'dragon', attack: 25, defense: 3, abilities: [{ name: 'Bite', multiplier: 2, chance: 0.2 }] };
+const middle = () => 0.5; // no criticals, no dodging, exactly 100% damage
+const dragon = { _id: 'dragon', hp: 50, attack: 25, defense: 3, abilities: [{ name: 'Bite', multiplier: 2, chance: 0.2 }] };
 const player = { totalAttack: 13, totalDefense: 5, weapon: { critChance: 0.1 } };
-const battle = { playerHp: 100, playerMaxHp: 100, monsterHp: 50, turnNo: 0 };
+const battle = { playerHp: 100, playerMaxHp: 100, enemies: [newEnemy(dragon)], turnNo: 0, turns: [], skillWait: 0, blockWait: 0, potionWait: 0 };
+
+// Plays one round against one enemy, which attacks normally unless told otherwise.
+const play = (options = {}, random = middle) => resolveTurn({ battle, player, monsters: [dragon],
+  moves: [{ type: 'attack' }], action: 'attack', ...options }, random);
+const withEnemy = (changes) => ({ ...battle, enemies: [{ ...battle.enemies[0], ...changes }] });
 
 test('damage is attack minus defense, and never below 1', () => {
   assert.equal(damage(13, 3, 1, middle), 10);
   assert.equal(damage(1, 50, 1, middle), 1);
 });
 
-test('attack hurts both sides, and defend softens an ordinary attack', () => {
-  const attack = resolveTurn({ battle, player, monster, action: 'attack' }, middle);
-  assert.deepEqual([attack.monsterHp, attack.playerHp, attack.status], [40, 80, 'active']);
-  const defend = resolveTurn({ battle, player, monster, action: 'defend' }, middle);
-  assert.deepEqual([defend.monsterHp, defend.playerHp, defend.turn.countered], [48, 88, 2]);
+test('both sides are hurt in a round', () => {
+  const { enemies, playerHp, status, turn } = play();
+  assert.deepEqual([enemies[0].hp, playerHp, status], [40, 80, 'active']);
+  assert.deepEqual([turn.dealt, turn.taken, turn.enemyHp], [10, 20, [40]]);
 });
 
-test('a potion never heals above full health', () => {
-  const hurt = { ...battle, playerHp: 90 };
-  const { turn } = resolveTurn({ battle: hurt, player, monster, action: 'potion', potion: { name: 'P', heals: 40 } }, middle);
-  assert.equal(turn.healed, 10);
+test('a block stops one attack completely, does not use the turn, and then recharges for 3 rounds', () => {
+  const special = { moves: [{ type: 'ability', name: 'Bite', multiplier: 2 }] };
+  assert.equal(play(special).turn.taken, 40);
+  const blocked = play({ ...special, block: true });
+  assert.deepEqual([blocked.turn.dealt, blocked.turn.taken, blocked.turn.moves[0].blocked], [10, 0, true]);
+  let { blockWait } = blocked;
+  const waits = [blockWait];
+  while (blockWait > 0) {
+    blockWait = play({ battle: { ...battle, blockWait } }).blockWait;
+    waits.push(blockWait);
+  }
+  assert.deepEqual(waits, [3, 2, 1, 0]);
+});
+
+test('a block is wasted when the enemy does not attack', () => {
+  const healer = { ...dragon, tricks: { heals: 30, potions: 1 } };
+  const { blockWait, turn } = play({ block: true, monsters: [healer], moves: [{ type: 'heal' }], battle: withEnemy({ hp: 20, potions: 1 }) });
+  assert.deepEqual([blockWait, turn.moves[0].healed], [3, 30]);
+});
+
+test('enemies block by the same rules, and only a skill that breaks blocks gets through', () => {
+  const guards = { moves: [{ type: 'attack', blocks: true }] };
+  const stopped = play(guards);
+  assert.deepEqual([stopped.turn.hits[0].blocked, stopped.enemies[0].hp, stopped.enemies[0].blockWait], [true, 50, 3]);
+  assert.equal(stopped.turn.taken, 20); // it still attacks
+  const breaker = { ...player, skill: { _id: 'w', name: 'W', power: 2, cooldown: 3, breaksBlock: true } };
+  assert.equal(play({ ...guards, player: breaker, action: 'skill' }).turn.dealt, 20);
+  const guard = { ...dragon, tricks: { guard: 0.9 } };
+  assert.equal(chooseMove(guard, newEnemy(guard), middle).blocks, true);
+  assert.equal(chooseMove(guard, { ...newEnemy(guard), blockWait: 1 }, middle).blocks, false);
+});
+
+test('a potion is an extra, never heals above full health, and recharges', () => {
+  const { turn, playerHp, potionWait } = play({ battle: { ...battle, playerHp: 90 }, potion: { name: 'P', heals: 40 } });
+  assert.deepEqual([turn.potion.healed, turn.dealt, playerHp, potionWait], [10, 10, 80, 3]);
 });
 
 test('a defeated monster does not strike back, and health stops at 0', () => {
-  const won = resolveTurn({ battle: { ...battle, monsterHp: 5 }, player, monster, action: 'attack' }, middle);
-  assert.deepEqual([won.status, won.monsterHp, won.playerHp], ['won', 0, 100]);
-  const lost = resolveTurn({ battle: { ...battle, playerHp: 5 }, player, monster, action: 'attack' }, middle);
+  const won = play({ battle: withEnemy({ hp: 5 }) });
+  assert.deepEqual([won.status, won.enemies[0].hp, won.playerHp], ['won', 0, 100]);
+  const lost = play({ battle: { ...battle, playerHp: 5 } });
   assert.deepEqual([lost.status, lost.playerHp], ['lost', 0]);
 });
 
 test('bonus damage applies only to the right monster', () => {
   const armed = { ...player, weapon: { critChance: 0.1, bonusVs: { monsterId: 'dragon', damage: 10 } } };
-  assert.equal(resolveTurn({ battle, player: armed, monster, action: 'attack' }, middle).turn.dealt, 20);
-  assert.equal(resolveTurn({ battle, player: armed, monster: { ...monster, _id: 'orc' }, action: 'attack' }, middle).turn.dealt, 10);
+  assert.equal(play({ player: armed }).turn.dealt, 20);
+  assert.equal(play({ player: armed, battle: withEnemy({ monsterId: 'orc' }) }).turn.dealt, 10);
 });
 
 test('XP can give several levels at once', () => {
@@ -44,61 +79,65 @@ test('XP can give several levels at once', () => {
   assert.deepEqual(addXp({ level: 1, xp: 0 }, 400), { level: 3, xp: 100, levelsGained: 2 });
 });
 
-test('rewards stay inside their range', () => {
+test('rewards stay inside their range, and every enemy in a horde pays a share', () => {
   const source = { rewards: { xp: 5, goldMin: 10, goldMax: 20 }, loot: [{ templateId: 'a', chance: 0.4 }] };
-  assert.deepEqual(rollReward(source, () => 0), { gold: 10, xp: 5, loot: ['a'] });
-  assert.deepEqual(rollReward(source, () => 0.999), { gold: 20, xp: 5, loot: [] });
-});
-
-test('defending against a special attack blocks 75% and strikes back at full strength', () => {
-  const planned = { ...battle, intent: { type: 'ability', name: 'Bite', multiplier: 2 } };
-  const open = resolveTurn({ battle: planned, player, monster, action: 'attack' }, middle);
-  const defended = resolveTurn({ battle: planned, player, monster, action: 'defend' }, middle);
-  assert.equal(open.turn.taken, 40);
-  assert.deepEqual([defended.turn.taken, defended.turn.countered, defended.turn.perfect], [10, 10, true]);
+  assert.deepEqual(rollReward([source], () => 0), { gold: 10, xp: 5, loot: ['a'] });
+  assert.deepEqual(rollReward([source], () => 0.999), { gold: 20, xp: 5, loot: [] });
+  assert.deepEqual(rollReward([source, source], () => 0), { gold: 14, xp: 8, loot: ['a', 'a'] });
 });
 
 test('melee can be dodged, ranged cannot, and magic ignores half the defense', () => {
-  const quick = { ...monster, defense: 6, tricks: { dodge: 1 } };
-  const using = (range, target) => resolveTurn(
-    { battle, player: { ...player, weapon: { range, critChance: 0 } }, monster: target, action: 'attack' }, middle).turn;
+  const quick = { ...dragon, defense: 6, tricks: { dodge: 1 } };
+  const using = (range, target) => play({ player: { ...player, weapon: { range, critChance: 0 } }, monsters: [target] }).turn.hits[0];
   assert.deepEqual([using('melee', quick).dodged, using('melee', quick).dealt], [true, 0]);
   assert.equal(using('ranged', quick).dealt, 7);
   assert.equal(using('magic', { ...quick, tricks: {} }).dealt, 10);
   assert.equal(using('ranged', { ...quick, tricks: { flying: true } }).dealt, 9);
 });
 
-test('a guarding monster takes half damage once, and one that heals uses up a potion', () => {
-  const guarding = resolveTurn({ battle: { ...battle, monsterState: { guarding: true, potions: 1 }, intent: { type: 'heal' } },
-    player, monster: { ...monster, hp: 50, tricks: { heals: 30 } }, action: 'attack' }, middle);
-  assert.deepEqual([guarding.turn.dealt, guarding.turn.blocked, guarding.turn.monsterHealed], [5, true, 5]);
-  assert.deepEqual([guarding.monsterState.guarding, guarding.monsterState.potions, guarding.playerHp], [false, 0, 100]);
-});
-
-test('skills hit harder, then need time, and defending shortens the wait', () => {
-  const skilled = { ...player, skill: { _id: 's', name: 'S', power: 2, cooldown: 3, drain: 0.5 } };
-  const used = resolveTurn({ battle: { ...battle, playerHp: 60 }, player: skilled, monster, action: 'skill' }, middle);
-  assert.deepEqual([used.turn.dealt, used.turn.healed, used.skillCooldown], [20, 10, 3]);
-  const wait = (action) => resolveTurn({ battle: { ...battle, skillCooldown: 3 }, player: skilled, monster, action }, middle).skillCooldown;
-  assert.deepEqual([wait('attack'), wait('defend')], [2, 1]);
+test('skills hit harder, can heal, and then need time', () => {
+  const skilled = { ...player, skill: { _id: 's', name: 'S', power: 2, cooldown: 4, drain: 0.5 } };
+  const used = play({ battle: { ...battle, playerHp: 60 }, player: skilled, action: 'skill' });
+  assert.deepEqual([used.turn.dealt, used.turn.healed, used.skillWait], [20, 10, 4]);
+  assert.equal(play({ battle: { ...battle, skillWait: 4 }, player: skilled }).skillWait, 3);
 });
 
 test('the ROLLBACK skill restores the best health of the last 3 turns', () => {
   const skilled = { ...player, skill: { _id: 'rollback', name: 'R', power: 1, cooldown: 5, rollback: 3 } };
   const turns = [100, 80, 60, 40].map((playerHp) => ({ playerHp }));
-  const { turn } = resolveTurn({ battle: { ...battle, playerHp: 40, turnNo: 4, turns }, player: skilled, monster, action: 'skill' }, middle);
+  const { turn } = play({ battle: { ...battle, playerHp: 40, turnNo: 4, turns }, player: skilled, action: 'skill' });
   assert.equal(turn.healed, 40);
+});
+
+const goblin = { _id: 'goblin', hp: 40, attack: 25, defense: 3 };
+const horde = { ...battle, enemies: [1, 2, 3].map(() => newEnemy(goblin, 3)) };
+const three = { battle: horde, monsters: [goblin, goblin, goblin], moves: [1, 2, 3].map(() => ({ type: 'attack' })) };
+
+test('in a horde each enemy is weaker, all of them attack, and a block stops only the first', () => {
+  assert.equal(horde.enemies[0].hp, 22); // 55% of 40
+  const open = play({ ...three, target: 1 });
+  assert.deepEqual([open.turn.enemyHp, open.turn.moves.length, open.turn.taken], [[22, 12, 22], 3, 33]);
+  const blocked = play({ ...three, block: true });
+  assert.deepEqual([blocked.turn.moves.map((move) => Boolean(move.blocked)), blocked.turn.taken], [[true, false, false], 22]);
+});
+
+test('a skill that hits all reaches the whole horde, and the dead stay out of it', () => {
+  const spinner = { ...player, skill: { _id: 'w', name: 'W', power: 3, cooldown: 3, hitsAll: true } };
+  const enemies = horde.enemies.map((enemy, i) => (i === 0 ? { ...enemy, hp: 0 } : enemy));
+  const { status, turn } = play({ ...three, battle: { ...horde, enemies }, player: spinner, action: 'skill', target: 1 });
+  assert.deepEqual([turn.hits.map((hit) => hit.enemy), turn.moves, status], [[1, 2], [], 'won']);
 });
 
 test('the query boss rolls back once when weak, and otherwise picks its own queries', () => {
   const lich = { hp: 100, queries: ['a', 'b'], tricks: { queryChance: 0.6 } };
-  assert.equal(chooseIntent(lich, 30, { rolledBack: false }, middle).id, 'rollback');
-  assert.equal(chooseIntent(lich, 30, { rolledBack: true }, middle).id, 'b');
-  assert.equal(chooseIntent(lich, 90, { rolledBack: false }, () => 0.9).type, 'attack');
+  const at = (hp, rolledBack = false) => ({ ...newEnemy(lich), hp, rolledBack });
+  assert.equal(chooseMove(lich, at(30), middle).id, 'rollback');
+  assert.equal(chooseMove(lich, at(30, true), middle).id, 'b');
+  assert.equal(chooseMove(lich, at(90), () => 0.9).type, 'attack');
 });
 
 test('a boss always drops its skill the first time', () => {
   const boss = { rewards: { xp: 5, goldMin: 1, goldMax: 1 }, loot: [], firstWin: 'trophy' };
-  assert.deepEqual(rollReward(boss, middle, true).loot, ['trophy']);
-  assert.deepEqual(rollReward(boss, middle, false).loot, []);
+  assert.deepEqual(rollReward([boss], middle, true).loot, ['trophy']);
+  assert.deepEqual(rollReward([boss], middle, false).loot, []);
 });

@@ -42,7 +42,7 @@ export const weaponMoves = {
     hit();
     await wait(engine, 0.26);
     await battle.dash(hero, hero.root.position.clone(), heroAt, 0);
-    hero.face(1, -1);
+    battle.face(hero, monsterAt);
   },
   async ranged(battle, hit) {
     const { engine, effects, sound, hero, monster, heroAt, monsterAt, player } = battle;
@@ -92,7 +92,7 @@ export const skillMoves = {
     hit();
     await wait(engine, 0.3);
     await battle.dash(hero, hero.root.position.clone(), heroAt, 0);
-    hero.face(1, -1);
+    battle.face(hero, monsterAt);
   },
   async soul_drain(battle, hit) {
     const { engine, effects, sound, hero, heroAt, monsterAt, monster } = battle;
@@ -122,7 +122,7 @@ export const skillMoves = {
     });
     hero.root.rotation.y = y;
     await battle.dash(hero, hero.root.position.clone(), heroAt, 0);
-    hero.face(1, -1);
+    battle.face(hero, monsterAt);
   },
   async dragon_breath(battle, hit) {
     const { engine, sound, hero, heroAt, monsterAt, monster } = battle;
@@ -178,7 +178,7 @@ async function leap(battle, hit) {
   hit();
   await wait(engine, 0.3);
   await battle.dash(monster, monster.root.position.clone(), monsterAt, 0);
-  monster.face(-1, 1);
+  battle.face(monster, heroAt);
 }
 
 // ---------- The Query Lich ----------

@@ -3,7 +3,8 @@ import { el, table } from '../ui.js';
 
 const number = (label, key) => ({ label, number: true, value: (row) => row[key].toLocaleString() });
 const itemName = { label: 'Item', value: (row) => row.template.name };
-const actionNames = { attack: 'Attack', defend: 'Defend', potion: 'Potion', skill: 'Skill' };
+// Battles from before version 3 also have "defend" and "potion" turns.
+const actionNames = { attack: 'Attack', skill: 'Skill', defend: 'Defend', potion: 'Potion' };
 
 const section = (title, columns, rows, rowClass) => el('section', { class: 'sheet' }, el('h2', {}, title),
   rows.length ? table(columns, rows, rowClass) : el('p', { class: 'faded' }, 'No data yet.'));

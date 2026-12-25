@@ -45,11 +45,13 @@ const validators = {
   player_state: { bsonType: 'object', required: ['updatedAt'] },
   combat_logs: {
     bsonType: 'object',
-    required: ['userId', 'monsterId', 'status', 'playerHp', 'monsterHp', 'turnNo', 'turns', 'settled', 'startedAt'],
+    required: ['userId', 'monsterId', 'status', 'playerHp', 'enemies', 'turnNo', 'turns', 'settled', 'startedAt'],
     properties: {
       status: { enum: ['active', 'won', 'lost'] },
       playerHp: { bsonType: 'number', minimum: 0 },
-      monsterHp: { bsonType: 'number', minimum: 0 },
+      // One enemy, or up to four in a horde.
+      enemies: { bsonType: 'array', minItems: 1, maxItems: 4,
+        items: { bsonType: 'object', required: ['monsterId', 'hp'], properties: { hp: { bsonType: 'number', minimum: 0 } } } },
       turns: { bsonType: 'array' },
       settled: { bsonType: 'bool' },
     },

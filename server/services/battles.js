@@ -3,8 +3,8 @@ import { ObjectId } from 'mongodb';
 import { combatLogs, itemTemplates, monsters } from '../db/mongo.js';
 import { query, transaction } from '../db/postgres.js';
 import { GameError } from '../errors.js';
-import { addXp, chooseIntent, newMonsterState, resolveTurn, rollReward } from '../game/combat.js';
-import { bossQueries, runBossQuery } from './boss-queries.js';
+import { addXp, chooseMove, newEnemy, resolveTurn, rollReward } from '../game/combat.js';
+import { runBossQuery } from './boss-queries.js';
 import { getCharacter } from './characters.js';
 import { lockUsableItem } from './inventory.js';
 import { getLivingSpawn, markDefeated } from './world.js';
@@ -14,19 +14,17 @@ export const getActiveBattle = (userId) => combatLogs.findOne({ userId, status: 
 // How players start fights: by meeting a living monster in the world.
 export async function startBattleAtSpawn(userId, spawnId) {
   const spawn = await getLivingSpawn(userId, spawnId);
-  return startBattle(userId, spawn.monsterId, spawn._id);
+  return startBattle(userId, [spawn.monsterId, ...(spawn.helpers ?? [])], spawn._id);
 }
 
-export async function startBattle(userId, monsterId, spawnId = null) {
-  const monster = await monsters.findOne({ _id: monsterId });
-  if (!monster) throw new GameError(404, 'No such monster');
-  const player = await getCharacter(userId);
-  const monsterState = newMonsterState(monster);
+// One id starts a normal battle, and several start a battle against a horde.
+export async function startBattle(userId, monsterIds, spawnId = null) {
+  const [group, player] = await Promise.all([getMonsters(monsterIds), getCharacter(userId)]);
   const battle = {
-    userId, monsterId, spawnId, status: 'active',
+    userId, monsterId: monsterIds[0], spawnId, status: 'active',
     playerHp: player.max_hp, playerMaxHp: player.max_hp,
-    monsterHp: monster.hp, monsterMaxHp: monster.hp,
-    monsterState, skillCooldown: 0, intent: named(chooseIntent(monster, monster.hp, monsterState)),
+    enemies: group.map((monster) => newEnemy(monster, group.length)),
+    skillWait: 0, blockWait: 0, potionWait: 0, // rounds until each is ready again
     turnNo: 0, turns: [], reward: null, settled: false, startedAt: new Date(),
   };
   try {
@@ -39,12 +37,21 @@ export async function startBattle(userId, monsterId, spawnId = null) {
   return battle;
 }
 
-// Gives a planned query its display name.
-const named = (intent) => (intent?.type === 'query' ? { ...intent, name: bossQueries[intent.id].name } : intent);
+// The same monster can be in the list more than once, so the order is kept here.
+async function getMonsters(ids) {
+  const found = await monsters.find({ _id: { $in: ids } }).toArray();
+  return ids.map((id) => {
+    const monster = found.find((candidate) => candidate._id === id);
+    if (!monster) throw new GameError(404, 'No such monster');
+    return monster;
+  });
+}
 
-export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
+// action: 'attack' or 'skill', against enemy number `target`.
+// block and itemId (a potion) are extras that do not use up the turn.
+export async function takeTurn(userId, battleId, { action, turnNo, target = 0, block = false, itemId }) {
   if (!ObjectId.isValid(battleId)) throw new GameError(400, 'Invalid battle');
-  if (!['attack', 'defend', 'potion', 'skill'].includes(action)) throw new GameError(400, 'Invalid action');
+  if (!['attack', 'skill'].includes(action) || typeof block !== 'boolean') throw new GameError(400, 'Invalid action');
   if (!Number.isInteger(turnNo)) throw new GameError(400, 'Invalid turn');
 
   const battle = await combatLogs.findOne({ _id: new ObjectId(battleId), userId });
@@ -52,24 +59,32 @@ export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
   if (battle.status !== 'active') throw new GameError(409, 'This battle is over');
   if (battle.turnNo !== turnNo) throw new GameError(409, 'That turn was already played');
 
-  const [player, monster, queryResult] = await Promise.all([
-    getCharacter(userId), monsters.findOne({ _id: battle.monsterId }),
-    battle.intent?.type === 'query' ? runBossQuery(battle.intent.id, battle) : null]);
+  if (!Number.isInteger(target) || !(battle.enemies[target]?.hp > 0)) throw new GameError(400, 'Choose a living enemy');
+
+  const [player, group] = await Promise.all([
+    getCharacter(userId), getMonsters(battle.enemies.map((enemy) => enemy.monsterId))]);
   if (action === 'skill') {
     if (!player.skill) throw new GameError(400, 'Equip a skill first');
-    if (battle.skillCooldown > 0) throw new GameError(409, `That skill is ready in ${battle.skillCooldown} turns`);
+    checkReady('That skill', battle.skillWait);
   }
-  const potion = action === 'potion' ? await usePotion(userId, itemId) : null;
+  if (block) checkReady('Block', battle.blockWait);
+  if (itemId !== undefined) checkReady('The next potion', battle.potionWait);
+
+  const moves = await Promise.all(group.map(async (monster, i) => {
+    const move = chooseMove(monster, battle.enemies[i]);
+    return move.type === 'query' ? { ...move, result: await runBossQuery(move.id, battle) } : move;
+  }));
+  const potion = itemId === undefined ? null : await usePotion(userId, itemId);
 
   let updated;
   try {
-    const { turn, ...result } = resolveTurn({ battle, player, monster, action, potion, queryResult });
+    const { turn, ...result } = resolveTurn({ battle, player, monsters: group, moves, action, target, block, potion });
     const { status } = result;
-    const changes = { ...result, intent: named(result.intent), turnNo: turn.n };
+    const changes = { ...result, turnNo: turn.n };
     if (status !== 'active') {
       changes.finishedAt = new Date();
       changes.reward = status === 'won'
-        ? rollReward(monster, Math.random, await isFirstWin(userId, monster)) : { gold: 0, xp: 0, loot: [] };
+        ? rollReward(group, Math.random, await isFirstWin(userId, group[0])) : { gold: 0, xp: 0, loot: [] };
     }
     // Matches only if turnNo has not moved. If two clicks arrive together, one
     // updates the document and the other finds nothing to update.
@@ -94,6 +109,10 @@ export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
     }
   }
   return updated;
+}
+
+export function checkReady(name, wait) {
+  if (wait > 0) throw new GameError(409, `${name} is ready in ${wait} ${wait === 1 ? 'round' : 'rounds'}`);
 }
 
 const isFirstWin = async (userId, monster) => Boolean(monster.firstWin)
@@ -133,7 +152,7 @@ export async function settleBattle(battle) {
       return 0;
     }
 
-    await client.query("SELECT set_config('app.gold_reason', $1, true)", [`defeated ${battle.monsterId}`]);
+    await client.query("SELECT set_config('app.gold_reason', $1, true)", [`defeated ${battle.monsterId}${battle.enemies.length > 1 ? ' horde' : ''}`]);
     await client.query('UPDATE wallets SET gold = gold + $1 WHERE user_id = $2', [reward.gold, userId]);
 
     const { rows } = await client.query(

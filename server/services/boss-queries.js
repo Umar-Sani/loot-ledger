@@ -18,7 +18,9 @@ const raiseFallen = (userId) => [
 ];
 const bestHealth = (battleId) => [
   { $match: { _id: battleId } },
-  { $project: { _id: 0, best: { $max: { $slice: ['$turns.monsterHp', -4] } } } },
+  // enemyHp lists every enemy's health after a turn. The Lich is the first.
+  { $project: { _id: 0, best: { $max: { $map: {
+    input: { $slice: ['$turns', -4] }, as: 'turn', in: { $first: '$$turn.enemyHp' } } } } } },
 ];
 
 export const bossQueries = {
@@ -80,8 +82,8 @@ WHERE i.owner_id = $1 AND i.equipped_slot IS NOT NULL`,
   rollback: {
     name: 'ROLLBACK',
     pipeline: ({ _id }) => bestHealth(_id),
-    judge: ([log], battle) => ({ restoreTo: Math.max(log?.best ?? 0, battle.monsterHp),
-      answer: `${log?.best ?? battle.monsterHp} health`, reason: 'It returns to its best health from the last 4 turns' }),
+    judge: ([log], { enemies: [lich] }) => ({ restoreTo: Math.max(log?.best ?? 0, lich.hp),
+      answer: `${log?.best ?? lich.hp} health`, reason: 'It returns to its best health from the last 4 turns' }),
   },
 };
 

@@ -1,7 +1,7 @@
 // Abilities, tricks, rewards and loot are embedded: a battle needs them together.
 // Not every monster has the same tricks, so only the ones that do have the field:
 //   dodge   chance to avoid melee and magic attacks
-//   guard   chance to spend a turn guarding, which halves the next hit
+//   guard   chance to block, which stops one hit and then needs 3 rounds
 //   potions how many times it can heal itself, by `heals`
 //   flying  takes extra damage from ranged weapons
 //   queries the new boss attacks by running these: server/services/boss-queries.js

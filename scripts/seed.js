@@ -16,17 +16,16 @@ const VALUE = { common: 15, uncommon: 40, rare: 110, legendary: 400 };
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const isPotion = (item) => item.template.type === 'potion' && !item.listing_id;
 
-async function fight(userId, monsterId) {
-  let battle = await startBattle(userId, monsterId);
+async function fight(userId, monsterIds) {
+  let battle = await startBattle(userId, monsterIds);
   while (battle.status === 'active') {
-    const hurt = battle.playerHp < battle.playerMaxHp * 0.35;
+    const hurt = battle.potionWait === 0 && battle.playerHp < battle.playerMaxHp * 0.45;
     const potion = hurt && (await getInventory(userId)).find(isPotion);
-    // Defend against special attacks, as a sensible player would.
-    const special = ['ability', 'query'].includes(battle.intent?.type);
     const { skill } = await getCharacter(userId);
-    const action = potion ? 'potion' : skill && !battle.skillCooldown ? 'skill' : special ? 'defend' : 'attack';
-    battle = await takeTurn(userId, battle._id.toString(),
-      { action, turnNo: battle.turnNo, itemId: potion?.id });
+    battle = await takeTurn(userId, battle._id.toString(), {
+      action: skill && battle.skillWait === 0 ? 'skill' : 'attack', turnNo: battle.turnNo,
+      target: battle.enemies.findIndex((enemy) => enemy.hp > 0),
+      block: battle.blockWait === 0, itemId: potion?.id });
   }
 }
 
@@ -65,7 +64,10 @@ try {
       for (const userId of ids) {
         const { level } = await getCharacter(userId);
         const choices = ['goblin', 'wolf', 'skeleton', 'orc', 'dragon'].slice(0, Math.min(5, 1 + Math.ceil(level / 2)));
-        await fight(userId, pick(choices.slice(-2)));
+        const monsterId = pick(choices.slice(-2));
+        // Every third fight is against a horde. Bosses fight alone.
+        const size = round % 3 === 2 && monsterId !== 'dragon' ? pick([2, 3]) : 1;
+        await fight(userId, Array(size).fill(monsterId));
         await equipBest(userId);
         await trade(userId);
       }
