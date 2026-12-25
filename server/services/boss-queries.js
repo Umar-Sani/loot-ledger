@@ -87,17 +87,23 @@ WHERE i.owner_id = $1 AND i.equipped_slot IS NOT NULL`,
 
 export async function runBossQuery(id, battle) {
   const { name, sql, pipeline, judge } = bossQueries[id];
-  const started = performance.now();
+  // Only the query itself is timed, not the wait for a connection.
+  let milliseconds;
+  const timed = async (run) => {
+    const started = performance.now();
+    const answer = await run();
+    milliseconds = Number((performance.now() - started).toFixed(1));
+    return answer;
+  };
   let rows;
   if (sql) {
     rows = await transaction(async (client) => {
       await client.query('SET TRANSACTION READ ONLY');
       await client.query('SET LOCAL ROLE analyst');
       await client.query("SET LOCAL statement_timeout = '2s'");
-      return (await client.query(sql, [battle.userId])).rows;
+      return (await timed(() => client.query(sql, [battle.userId]))).rows;
     });
-  } else rows = await combatLogs.aggregate(pipeline(battle)).toArray();
-  const milliseconds = Number((performance.now() - started).toFixed(1));
+  } else rows = await timed(() => combatLogs.aggregate(pipeline(battle)).toArray());
 
   const result = await judge(rows, battle);
   if (result.multiplier) result.multiplier = Number(limit(result.multiplier, 0.8, 1.6).toFixed(2));
