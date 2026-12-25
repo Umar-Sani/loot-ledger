@@ -1,0 +1,65 @@
+/* The look of a green accounts book: ruled rows, ink, and red for money out. */
+:root {
+  --page: #dfe9dd; --sheet: #f3f8f0; --rule: #b4c9b2; --ink: #17301f; --faded: #4b6452;
+  --cover: #1d4430; --brass: #e2b84c; --debit: #a62b1f; --credit: #1f6b3a;
+  --common: #4b6452; --uncommon: #1f6b3a; --rare: #2454a0; --legendary: #96520a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, .brand { font-family: Constantia, Georgia, serif; line-height: 1.2; }
+h1 { margin: 0 0 1rem; font-size: 2rem; } h2 { margin: 0 0 .75rem; font-size: 1.3rem; } h3 { margin: 0; font-size: 1.1rem; }
+p { margin: 0 0 .75rem; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding: .6rem 1.5rem; background: var(--cover); color: #fff; }
+.brand { font-size: 1.35rem; }
+nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
+nav button { background: none; color: #d5e5d8; border-color: transparent; }
+nav button[aria-current] { background: #ffffff1f; color: #fff; }
+.account { display: flex; align-items: center; gap: 1rem; }
+.gold { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+header .gold { color: var(--brass); }
+main { max-width: 1080px; margin: 0 auto; padding: 1.75rem 1.5rem 5rem; }
+
+button { font: inherit; font-weight: 600; padding: .4rem .9rem; border: 1px solid var(--cover); border-radius: 4px; background: var(--cover); color: #fff; cursor: pointer; }
+button:hover:not(:disabled) { filter: brightness(1.2); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.quiet { background: transparent; color: inherit; border-color: currentColor; }
+:focus-visible { outline: 3px solid var(--brass); outline-offset: 2px; }
+input, select { font: inherit; color: inherit; width: 100%; padding: .45rem .6rem; border: 1px solid var(--faded); border-radius: 4px; background: #fff; }
+label { display: block; margin-bottom: .9rem; font-weight: 600; }
+
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 1.25rem; margin-bottom: 1.25rem; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1.25rem; align-items: start; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 215px), 1fr)); gap: 1rem; }
+.card { display: flex; flex-direction: column; gap: .5rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 1rem; }
+.card .actions { margin-top: auto; padding-top: .4rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.price-input { width: 6.5rem; }
+.faded { color: var(--faded); } .small { font-size: .875rem; }
+.rarity-common { color: var(--common); } .rarity-uncommon { color: var(--uncommon); }
+.rarity-rare { color: var(--rare); } .rarity-legendary { color: var(--legendary); }
+
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid var(--rule); }
+th { font-size: .875rem; color: var(--faded); }
+.number { text-align: right; font-variant-numeric: tabular-nums; }
+.debit { color: var(--debit); } .credit { color: var(--credit); }
+tr.mine { background: #e2b84c40; font-weight: 600; }
+
+.bar { height: .8rem; background: #c6d6c4; border-radius: 3px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--credit); transition: width .3s; }
+.bar.enemy > div { background: var(--debit); } .bar.xp > div { background: var(--brass); }
+
+.intro { max-width: 420px; margin: 8vh auto 0; }
+.intro h1 { font-size: 3rem; margin-bottom: .25rem; }
+.arena { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.25rem; }
+.portrait { font-size: 4rem; line-height: 1.1; }
+.log { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow-y: auto; }
+.log li { padding: .4rem 0; border-bottom: 1px solid var(--rule); }
+
+#message { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); width: max-content; max-width: 90vw; padding: .7rem 1.2rem; border-radius: 4px; background: var(--ink); color: #fff; }
+#message:empty { display: none; } #message.error { background: var(--debit); }
+@media (max-width: 600px) { main, header { padding-left: 1rem; padding-right: 1rem; } .arena { gap: .75rem; } .portrait { font-size: 3rem; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

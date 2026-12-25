@@ -43,3 +43,42 @@ export const goldOf = async (userId) =>
 export const ledgerMismatches = async () => (await query(`
   SELECT w.user_id FROM wallets w LEFT JOIN gold_ledger g USING (user_id)
   GROUP BY w.user_id, w.gold HAVING w.gold <> COALESCE(SUM(g.delta), 0)`)).rows;
+
+// Starts the real app on a free port. player() registers someone and returns
+// a function for sending requests as them.
+export async function startApp() {
+  await resetDatabases();
+  const { createApp } = await import('../server/app.js');
+  const server = createApp().listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+
+  function visitor() {
+    let cookie = '';
+    return async (method, path, body) => {
+      const response = await fetch(base + path, {
+        method,
+        headers: { cookie, ...(body && { 'Content-Type': 'application/json' }) },
+        body: body && JSON.stringify(body),
+      });
+      const setCookie = response.headers.get('set-cookie');
+      if (setCookie) cookie = setCookie.split(';')[0];
+      return { status: response.status, body: await response.json() };
+    };
+  }
+
+  async function player(username) {
+    const send = visitor();
+    const { status } = await send('POST', '/register', { username, password: 'password123', characterName: username });
+    if (status !== 201) throw new Error(`Could not register ${username}`);
+    send.id = (await query('SELECT id FROM users WHERE username = $1', [username])).rows[0].id;
+    return send;
+  }
+
+  async function stop() {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    await closeDatabases();
+  }
+  return { player, visitor, stop };
+}

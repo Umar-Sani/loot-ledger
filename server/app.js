@@ -1,0 +1,47 @@
+// Builds the Express app. index.js starts it; the tests start their own copy.
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import session from 'express-session';
+import { config } from './config.js';
+import { GameError } from './errors.js';
+import { authRoutes } from './routes/auth.js';
+import { characterRoutes } from './routes/character.js';
+import { inventoryRoutes } from './routes/inventory.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+  app.use(express.json({ limit: '10kb' }));
+
+  // Sessions live in memory, so restarting the server logs everyone out.
+  app.use(session({
+    name: 'lootledger',
+    secret: config.sessionSecret,
+    resave: false,
+    saveUninitialized: false,
+    cookie: { httpOnly: true, sameSite: 'strict', maxAge: 24 * 60 * 60 * 1000 },
+  }));
+
+  app.use('/api', authRoutes);
+
+  // Everything below needs a logged-in player.
+  app.use('/api', (req, res, next) => {
+    if (!req.session.userId) throw new GameError(401, 'Please log in');
+    next();
+  });
+  app.use('/api', characterRoutes);
+  app.use('/api', inventoryRoutes);
+
+  app.use('/api', () => { throw new GameError(404, 'Not found'); });
+
+  // Every error ends up here. Unexpected ones are logged but not shown.
+  app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    if (error instanceof GameError) return res.status(error.status).json({ error: error.message });
+    if (error.type?.startsWith('entity.')) return res.status(400).json({ error: 'Invalid request' });
+    console.error(error);
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
+  });
+  return app;
+}
