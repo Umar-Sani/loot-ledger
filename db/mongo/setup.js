@@ -92,6 +92,8 @@ export async function loadGameData(db) {
     await db.collection(name).bulkWrite(documents.map((document) => (
       { replaceOne: { filter: { _id: document._id }, replacement: document, upsert: true } })));
   }
+  // A new seed gives new spawn points, so the ones from an older world are removed.
+  await db.collection('spawn_points').deleteMany({ _id: { $nin: spawns.map((spawn) => spawn._id) } });
 }
 
 export async function setupMongo(db) {

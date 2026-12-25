@@ -10,7 +10,9 @@ import { wait } from './engine.js';
 import { abilityMoves, queryMoves, skillMoves, weaponMoves } from './moves.js';
 
 const SPARKS = { goblin: ['#9bd84a', '#ffe08a'], wolf: ['#cfd6e6', '#ff6a5a'], skeleton: ['#f3ead2', '#c9b4ff'],
-  orc: ['#ff9d4a', '#9bd84a'], dragon: ['#ff7a1f', '#ffd36b'], query_lich: ['#a58cff', '#8ff5e6'] };
+  orc: ['#ff9d4a', '#9bd84a'], dragon: ['#ff7a1f', '#ffd36b'], query_lich: ['#a58cff', '#8ff5e6'],
+  snowling: ['#ffffff', '#a9dcff'], yeti_king: ['#ffffff', '#a9dcff'], golem: ['#e0c08a', '#a8906c'], cactoro: ['#bfe87a', '#ffffff'],
+  ghost: ['#a9c8ff', '#ffffff'], wraith: ['#c9b4ff', '#8fb8ff'], mushnub: ['#ffb0c0', '#f6ead2'], mushroom_king: ['#ffb0c0', '#f6ead2'] };
 
 export class Battle extends Arena {
   constructor(tools) {

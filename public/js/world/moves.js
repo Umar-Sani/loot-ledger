@@ -14,12 +14,14 @@ const shapes = {
   tip: new THREE.ConeGeometry(0.07, 0.2, 6).rotateX(Math.PI / 2).translate(0, 0, 0.45),
   orb: new THREE.SphereGeometry(0.2, 14, 10),
   box: new THREE.BoxGeometry(0.34, 0.34, 0.34),
+  boulder: new THREE.IcosahedronGeometry(1, 0),
   coin: new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14).rotateZ(Math.PI / 2),
   beam: new THREE.CylinderGeometry(1, 1, 9, 24, 1, true).translate(0, 4.5, 0),
   bolt: new THREE.ConeGeometry(0.13, 0.9, 5).rotateX(Math.PI / 2),
 };
 const colors = {
   wood: solid('#7a5230'), steel: solid('#cfd8de'), gold: solid('#f2bd3a'), crate: solid('#a06a3c'),
+  stone: solid('#a8906c'), snow: solid('#f2f9ff'), needle: solid('#dff0a8'),
   blue: glowing('#7fd4ff'), violet: glowing('#a58cff'), mint: glowing('#8ff5e6'),
 };
 
@@ -74,10 +76,10 @@ export const weaponMoves = {
 
 // ---------- The player's skills ----------
 
-function fireStream(battle, from, to, seconds) {
+function fireStream(battle, from, to, seconds, tints = ['#ff5a1f', '#ff9d2e', '#ffe08a']) {
   const aim = to.clone().sub(from).multiplyScalar(2.1);
   return battle.engine.tween(seconds, () => battle.effects.burst(from,
-    { count: 7, colors: ['#ff5a1f', '#ff9d2e', '#ffe08a'], speed: 1.5, up: 0.4, gravity: -1, life: 0.65, size: 0.7, glow: 0.6, aim, drag: 0.6 }));
+    { count: 7, colors: tints, speed: 1.5, up: 0.4, gravity: -1, life: 0.65, size: 0.7, glow: 0.6, aim, drag: 0.6 }));
 }
 
 export const skillMoves = {
@@ -164,7 +166,59 @@ export const abilityMoves = {
   },
   'War Cry Slam': leap,
   'Bone Crush': leap,
+  'Royal Slam': leap,
+  'Ground Pound': leap,
+  'Boulder Toss': thrown({ make: () => boulder(0.62, colors.stone), arc: 2, seconds: 0.55, dust: ['#c9b690', '#8f7c5c'], strong: true }),
+  Avalanche: thrown({ make: (i) => boulder(0.25 + (i % 3) * 0.12, colors.snow), count: 14, above: true, gap: 0.04, dust: ['#ffffff', '#cfe8ff'], strong: true }),
+  Snowball: thrown({ make: () => boulder(0.3, colors.snow), arc: 1.2, dust: ['#ffffff', '#cfe8ff'] }),
+  'Needle Storm': thrown({ make: () => new THREE.Mesh(shapes.shaft, colors.needle), count: 12, gap: 0.03, seconds: 0.25, dust: ['#d8f0a0', '#7fae4a'] }),
+  'Forbidden Index': thrown({ make: (i) => new THREE.Mesh(shapes.bolt, i % 2 ? colors.violet : colors.mint), count: 5, gap: 0.08, dust: ['#a58cff', '#8ff5e6'] }),
+  'Spore Cloud': breath(['#9dffb0', '#c7b0ff', '#e8ffd0']),
+  'Soul Scream': breath(['#c9b4ff', '#8fb8ff', '#ffffff']),
 };
+
+function boulder(size, material) {
+  const stone = new THREE.Mesh(shapes.boulder, material);
+  stone.scale.setScalar(size);
+  return stone;
+}
+
+// Attacks that throw things: from the monster's hands, or from the sky.
+function thrown({ make, count = 1, gap = 0, seconds = 0.4, arc = 0.4, above = false, strong = false, dust }) {
+  return async (battle, hit) => {
+    const { engine, effects, sound, monster, heroAt, monsterAt } = battle;
+    const scattered = () => (Math.random() - 0.5) * (above ? 2.4 : 0.8);
+    monster.playOnce('attack', 0.7);
+    await wait(engine, 0.25);
+    sound.play('bow');
+    await effects.projectiles(count, make,
+      () => (above ? new THREE.Vector3(heroAt.x + scattered(), 7, heroAt.z + scattered()) : up(monsterAt, monster.height * 0.7)),
+      () => new THREE.Vector3(heroAt.x + scattered(), above ? 0.2 : 0.9, heroAt.z + scattered()),
+      { seconds, gap, arc, spin: above || strong ? 0.2 : 0, land: (i) => {
+        effects.burst(up(heroAt, 0.7), { count: strong && count === 1 ? 40 : 6, colors: dust, speed: 4, size: 0.3 });
+        if (i !== Math.floor(count / 2)) return;
+        if (strong) {
+          sound.play('slam');
+          engine.shake(0.6);
+          effects.shockwave(heroAt, dust[0], 3);
+        }
+        hit();
+      } });
+    await wait(engine, 0.15);
+  };
+}
+
+// Attacks that blow a cloud over the player.
+function breath(tints) {
+  return async (battle, hit) => {
+    const { engine, sound, monster, heroAt, monsterAt } = battle;
+    monster.playOnce('attack', 1);
+    await wait(engine, 0.2);
+    sound.play('magic');
+    wait(engine, 0.4).then(hit);
+    await fireStream(battle, up(monsterAt, monster.height * 0.62), up(heroAt, 0.9), 0.8, tints);
+  };
+}
 
 async function leap(battle, hit) {
   const { engine, effects, sound, monster, heroAt, monsterAt } = battle;

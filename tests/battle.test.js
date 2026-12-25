@@ -115,7 +115,7 @@ test('a defeated monster stays away until its time is up, for that player only',
 
   const goblin = async (as) => (await as('GET', '/world')).body.spawns.find((spawn) => spawn._id === 'meadow_goblin_1');
   const { returnsInMs } = await goblin(send);
-  assert.ok(returnsInMs > 40_000 && returnsInMs <= 45_000, String(returnsInMs));
+  assert.ok(returnsInMs > 45_000 && returnsInMs <= 50_000, String(returnsInMs));
   assert.equal((await goblin(other)).returnsInMs, 0);
   assert.equal((await send('POST', '/battles', { spawnId: 'meadow_goblin_1' })).status, 409);
 

@@ -10,7 +10,7 @@ import { battleRoutes } from './routes/battle.js';
 import { characterRoutes } from './routes/character.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { marketRoutes } from './routes/market.js';
-import { mapRoute, worldRoutes } from './routes/world.js';
+import { worldRoutes } from './routes/world.js';
 
 export function createApp() {
   const app = express();
@@ -33,7 +33,6 @@ export function createApp() {
   }));
 
   app.use('/api', authRoutes);
-  app.get('/api/map', mapRoute);
 
   // Everything below needs a logged-in player.
   app.use('/api', (req, res, next) => {

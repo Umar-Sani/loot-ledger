@@ -55,11 +55,11 @@ test('MongoDB rejects bad data', async () => {
   await assert.rejects(itemTemplates.insertOne({ _id: 'bad', name: 'Bad', type: 'hat', rarity: 'common', damage: 1 }), { code: 121 });
 });
 
-test('all 31 items and 6 monsters load, and loot points at real items', async () => {
+test('all 31 items and 20 monsters load, and loot points at real items', async () => {
   const ids = new Set((await itemTemplates.find().toArray()).map((item) => item._id));
   const all = await monsters.find().toArray();
   assert.equal(ids.size, 31);
-  assert.equal(all.length, 6);
+  assert.equal(all.length, 20);
   for (const monster of all) {
     for (const drop of monster.loot) assert.ok(ids.has(drop.templateId), drop.templateId);
     if (monster.firstWin) assert.ok(ids.has(monster.firstWin));

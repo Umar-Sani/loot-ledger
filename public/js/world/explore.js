@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { el } from '../ui.js';
 import { createMonster } from './assets.js';
-import { BOUNDS, LAVA, PLACES, ROADS, START, areaAt } from './map.js';
+import { AREAS, PLACES, START } from './map.js';
 import { resolveCollisions } from './scenery.js';
 
 const HERO_SPEED = 6.4;
@@ -15,8 +15,8 @@ const FORMATION = [[0, 0], [1.3, -0.9], [-1.3, -0.9], [0, -1.9]];
 
 export class Explore {
   // events: { encounter(spawn), use(placeId), area(area), prompt(place), moved() }
-  constructor({ engine, effects, sound, scenery, events }) {
-    Object.assign(this, { engine, effects, sound, scenery, events });
+  constructor({ engine, effects, sound, world, scenery, events }) {
+    Object.assign(this, { engine, effects, sound, world, scenery, events });
     this.active = false;
     this.position = new THREE.Vector3(START.x, 0, START.z);
     this.keys = new Set();
@@ -228,7 +228,7 @@ export class Explore {
       this.effects.burst(this.position.clone().setY(0.1),
         { count: 3, colors: ['#d8c9a3'], speed: 0.6, up: 0.6, gravity: 1, life: 0.45, size: 0.22, glow: 0 });
     }
-    const area = areaAt(this.position.x, this.position.z);
+    const area = this.world.areaAt(this.position.x, this.position.z);
     if (area !== this.area) {
       this.area = area;
       this.events.area(area);
@@ -297,27 +297,29 @@ export class Explore {
       for (const one of actors) {
         one.face(direction.x, direction.z, dt);
         one.play(chasing ? 'run' : 'walk');
-        one.current.setEffectiveTimeScale(info._id === 'wolf' && !chasing ? 1.4 : 1);
+        one.current.setEffectiveTimeScale(info._id.endsWith('wolf') && !chasing ? 1.4 : 1);
       }
       this.placeHorde(monster);
     }
   }
 
-  // Embers over lava, fireflies in the meadow, and pale lights in the ruins.
+  // Small lights and dust in the air: each area has its own colors.
   updateAtmosphere() {
     this.scenery.lava.color.setScalar(0.92 + Math.sin(performance.now() / 500) * 0.08);
     if (Math.random() > 0.35) return;
     const { focus } = this.engine;
     const at = new THREE.Vector3(focus.x + (Math.random() - 0.5) * 34, 0.5 + Math.random() * 2, focus.z + (Math.random() - 0.5) * 34);
-    const area = areaAt(at.x, at.z);
-    if (area === 'peak') {
-      const [x, z, size] = LAVA[Math.floor(Math.random() * LAVA.length)];
-      at.set(x + (Math.random() - 0.5) * size, 0.2, z + (Math.random() - 0.5) * size);
-      this.effects.burst(at, { count: 2, colors: ['#ff8a2a', '#ffd06b'], speed: 0.5, up: 2, gravity: -0.6, life: 2, size: 0.16, drag: 0.4 });
+    const area = this.world.areaAt(at.x, at.z);
+    const colors = AREAS[area].motes;
+    const lava = area === 'peak' && this.world.pools.filter(({ kind, x, z }) => kind === 'lava' && Math.hypot(x - focus.x, z - focus.z) < 24);
+    if (lava?.length) {
+      const { x, z, radius } = lava[Math.floor(Math.random() * lava.length)];
+      at.set(x + (Math.random() - 0.5) * radius, 0.2, z + (Math.random() - 0.5) * radius);
+      this.effects.burst(at, { count: 2, colors, speed: 0.5, up: 2, gravity: -0.6, life: 2, size: 0.16, drag: 0.4 });
+    } else if (area === 'frost') { // snow
+      this.effects.burst(at.setY(6), { count: 3, colors, speed: 1.5, up: -1, gravity: 0.5, life: 3.2, size: 0.17, drag: 0.1, spread: 3 });
     } else {
-      this.effects.burst(at, { count: 1, colors: area === 'ruins' ? ['#a9c8ff', '#c9b4ff']
-        : area === 'archive' ? ['#8ff5e6', '#a08cff'] : ['#fff3a6', '#d9ff9c'],
-        speed: 0.5, up: 0.3, gravity: -0.15, life: 2.6, size: 0.14, drag: 0.2 });
+      this.effects.burst(at, { count: 1, colors, speed: 0.5, up: 0.3, gravity: -0.15, life: 2.6, size: 0.14, drag: 0.2 });
     }
   }
 
@@ -362,25 +364,7 @@ export class Explore {
     map.rotate(Math.PI / 4);
     map.scale(scale, scale);
     map.translate(-this.position.x, -this.position.z);
-    map.fillStyle = '#5d8f45';
-    map.fillRect(BOUNDS.minX, BOUNDS.minZ, BOUNDS.maxX - BOUNDS.minX, BOUNDS.maxZ - BOUNDS.minZ);
-    map.fillStyle = '#7f8272';
-    map.fillRect(21, BOUNDS.minZ, BOUNDS.maxX - 21, -27 - BOUNDS.minZ);
-    map.fillStyle = '#5b4d4e';
-    map.fillRect(BOUNDS.minX, BOUNDS.minZ, 21 - BOUNDS.minX, -40 - BOUNDS.minZ);
-    map.fillStyle = '#4b4170';
-    map.fillRect(33, BOUNDS.minZ, BOUNDS.maxX - 33, -61 - BOUNDS.minZ);
-    map.fillStyle = '#d8bd86';
-    map.beginPath();
-    map.arc(0, 0, 8.5, 0, 7);
-    map.fill();
-    map.strokeStyle = '#d8bd86';
-    map.lineWidth = 3;
-    for (const road of ROADS) {
-      map.beginPath();
-      road.forEach(([x, z]) => map.lineTo(x, z));
-      map.stroke();
-    }
+    map.drawImage(this.scenery.map, -this.scenery.map.width / 2, -this.scenery.map.height / 2);
     const dot = (x, z, color, radius) => {
       map.fillStyle = color;
       map.beginPath();

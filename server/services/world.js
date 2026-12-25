@@ -1,9 +1,8 @@
 // The player's place in the world, their settings, and which monsters are alive.
 // All of it is in MongoDB: it changes often and its fields vary.
 import { defeatedSpawns, monsters, playerState, spawnPoints } from '../db/mongo.js';
+import { SIZE } from '../../public/js/world/map.js';
 import { GameError } from '../errors.js';
-
-export const WORLD_LIMIT = 90; // the world runs from -90 to 90 in both directions
 
 export const DEFAULT_SETTINGS = {
   effectsVolume: 0.6, musicVolume: 0.3, quality: 'medium', cameraShake: true, hero: 'Knight',
@@ -40,7 +39,7 @@ export async function getWorld(userId) {
 }
 
 export async function savePosition(userId, { x, z }) {
-  const valid = (value) => typeof value === 'number' && Math.abs(value) <= WORLD_LIMIT;
+  const valid = (value) => typeof value === 'number' && Math.abs(value) <= SIZE;
   if (!valid(x) || !valid(z)) throw new GameError(400, 'Invalid position');
   await playerState.updateOne(
     { _id: userId }, { $set: { position: { x, z }, updatedAt: new Date() } }, { upsert: true });

@@ -8,7 +8,7 @@ import { itemIcon, symbol } from '../icons.js';
 import { bar, el, showMessage } from '../ui.js';
 import { loadScenery } from './assets.js';
 import { easeOut, wait } from './engine.js';
-import { createTablet } from './scenery.js';
+import { createTablet } from './shapes.js';
 
 const CENTER = new THREE.Vector3(400, 0, 0); // far away from the world
 // A spot in the arena, as seen on screen: distance to the right, and to the back.
@@ -25,6 +25,9 @@ const THEMES = {
   town: { floor: '#8db05a', edge: '#6c8a43', props: ['tree_single_A', 'tree_single_B'] },
   meadow: { floor: '#86b552', edge: '#5f8a3c', props: ['tree_single_A', 'tree_single_B', 'rock_single_D'] },
   ruins: { floor: '#8d907b', edge: '#66695a', props: ['tree_single_A_cut', 'rock_single_E', 'wall_straight'] },
+  marsh: { floor: '#4f7a5c', edge: '#33543f', props: ['mushroom', 'tree_single_A_cut'] },
+  desert: { floor: '#dcbb78', edge: '#b08f55', props: ['cactus', 'rock_single_E'] },
+  frost: { floor: '#dfe9f1', edge: '#a9c0d2', props: ['crystal', 'mountain_B'] },
   peak: { floor: '#6a5a58', edge: '#46393a', props: ['mountain_A', 'rock_single_E', 'mountain_B'] },
   archive: { floor: '#43396a', edge: '#2c2549', props: ['tablet'] },
 };
@@ -102,7 +105,7 @@ export class Arena {
         prop.add(mesh);
       }
       const name = theme.props[i % models.length];
-      prop.scale.setScalar({ mountain: 1.3, wall: 1.6, rock: 4.5, tablet: 1 }[name.split('_')[0]] ?? 3);
+      prop.scale.setScalar({ mountain: 1.3, wall: 1.6, rock: 4.5, tablet: 1, crystal: 1.7, cactus: 1.5, mushroom: 1.8 }[name.split('_')[0]] ?? 3);
       prop.position.set(Math.cos(angle) * 6.3, 0, Math.sin(angle) * 6.3);
       if (model) prop.rotation.y = i * 1.7;
       stage.add(prop);

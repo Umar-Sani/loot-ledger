@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { isShape, makeShape } from './shapes.js';
 
 THREE.Cache.enabled = true; // many scenery models share one picture
 const loader = new GLTFLoader();
@@ -24,16 +25,33 @@ const RIG_CLIPS = { idle: 'Idle_A', walk: 'Walking_A', run: 'Running_A', attack:
   death: 'Death_A', guard: 'Idle_B', use: 'Use_Item', cheer: 'Interact', jump: 'Jump_Full_Short' };
 const BRUTE_CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Weapon', hit: 'HitReact', death: 'Death',
   guard: 'Duck', jump: 'Jump', use: 'Wave' };
+const WOLF_CLIPS = { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', hit: 'Idle_HitReact1', death: 'Death' };
+const DRAGON_CLIPS = { idle: 'Flying_Idle', walk: 'Fast_Flying', run: 'Fast_Flying', attack: 'Headbutt', hit: 'HitReact', death: 'Death' };
 
+// tint recolors a model (numbers above 1 make it brighter), and paint gives it one
+// plain color. ghostly makes it see-through.
 const CREATURES = {
   goblin: { file: 'monsters/goblin.gltf', height: 1.35, clips: BRUTE_CLIPS },
-  wolf: { file: 'monsters/wolf.gltf', height: 1.35,
-    clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', hit: 'Idle_HitReact1', death: 'Death' } },
+  wolf: { file: 'monsters/wolf.gltf', height: 1.35, clips: WOLF_CLIPS },
   skeleton: { file: 'monsters/skeleton.glb', height: 1.8, clips: RIG_CLIPS, weapon: 'Skeleton_Blade' },
   orc: { file: 'monsters/orc.gltf', height: 2.4, clips: BRUTE_CLIPS },
+  // These share the models above, with their own size, colors and extras.
+  goblin_king: { file: 'monsters/goblin.gltf', height: 2.4, clips: BRUTE_CLIPS, tint: [1.5, 1.15, 0.55], decorate: wearCrown },
+  frost_wolf: { file: 'monsters/wolf.gltf', height: 1.55, clips: WOLF_CLIPS, tint: [1.1, 1.7, 2.4] },
+  ghost: { file: 'monsters/skeleton.glb', height: 1.7, clips: RIG_CLIPS, tint: [0.7, 1.1, 1.7], ghostly: true },
+  wraith: { file: 'monsters/skeleton.glb', height: 2.7, clips: RIG_CLIPS, weapon: 'axe_2handed', tint: [0.9, 0.5, 1.5], ghostly: true },
+  mushnub: { file: 'monsters/goblin.gltf', height: 1.2, clips: BRUTE_CLIPS, tint: [1.7, 1, 1.1], decorate: wearMushroom },
+  frog: { file: 'monsters/goblin.gltf', height: 1.5, clips: BRUTE_CLIPS, paint: '#3fae8c' },
+  mushroom_king: { file: 'monsters/orc.gltf', height: 2.7, clips: BRUTE_CLIPS, tint: [1.5, 0.8, 1.1], decorate: wearMushroom },
+  cactoro: { file: 'monsters/orc.gltf', height: 1.8, clips: BRUTE_CLIPS, paint: '#5fa04e' },
+  sand_wasp: { file: 'monsters/dragon.gltf', height: 1.5, clips: DRAGON_CLIPS, tint: [1.8, 1.4, 0.4] },
+  golem: { file: 'monsters/orc.gltf', height: 3.2, clips: BRUTE_CLIPS, paint: '#c2a06c' },
+  snowling: { file: 'monsters/orc.gltf', height: 1.6, clips: BRUTE_CLIPS, paint: '#e3f1fa' },
+  yeti_king: { file: 'monsters/orc.gltf', height: 3.3, clips: BRUTE_CLIPS, paint: '#dcecf8', decorate: wearCrown },
+  demon: { file: 'monsters/dragon.gltf', height: 2, clips: DRAGON_CLIPS, tint: [1.7, 0.4, 0.35] },
+  acolyte: { file: 'monsters/skeleton.glb', height: 1.8, clips: RIG_CLIPS, weapon: 'staff', tint: '#a996ff' },
   query_lich: { file: 'monsters/skeleton.glb', height: 3.1, clips: RIG_CLIPS, weapon: 'staff', tint: '#a996ff', decorate: orbitTablets },
-  dragon: { file: 'monsters/dragon.gltf', height: 3.4,
-    clips: { idle: 'Flying_Idle', walk: 'Fast_Flying', run: 'Fast_Flying', attack: 'Headbutt', hit: 'HitReact', death: 'Death' } },
+  dragon: { file: 'monsters/dragon.gltf', height: 3.4, clips: DRAGON_CLIPS },
 };
 
 // [model, size, tint]
@@ -174,6 +192,31 @@ function copyOf(scene) {
   return model;
 }
 
+// Hats float just above the head, because every model has a different skeleton.
+const wearing = (object, height) => (actor) => {
+  object.position.y = height(actor.height);
+  actor.root.add(object);
+  let time = 0;
+  actor.decoration = (dt) => {
+    time += dt;
+    object.position.y = height(actor.height) + Math.sin(time * 3) * 0.04;
+    object.rotation.y = Math.sin(time) * 0.3;
+  };
+};
+function wearMushroom(actor) {
+  const { parts: [{ geometry }], material } = makeShape('cap');
+  const cap = new THREE.Mesh(geometry, material);
+  cap.castShadow = true;
+  cap.scale.setScalar(actor.height * 0.62);
+  wearing(cap, (height) => height * 0.93)(actor);
+}
+function wearCrown(actor) {
+  const { parts: [{ geometry }], material } = makeShape('crown');
+  const crown = new THREE.Mesh(geometry, material);
+  crown.scale.setScalar(actor.height * 0.4);
+  wearing(crown, (height) => height * 1.04)(actor);
+}
+
 // SQL keywords that circle around the Query Lich.
 function orbitTablets(actor) {
   const ring = new THREE.Group();
@@ -220,13 +263,20 @@ export async function createHero(hero, { weapon, armor } = {}) {
 }
 
 export async function createMonster(id) {
-  const { file, height, clips: names, weapon, tint, decorate } = CREATURES[id];
+  const { file, height, clips: names, weapon, tint, paint, ghostly, decorate } = CREATURES[id];
   const source = await load(file);
   const clips = names === RIG_CLIPS ? await rigClips() : source.animations;
   const model = copyOf(source.scene);
   if (weapon) await attach(model, 'handslotr', weapon);
   const actor = new Actor(model, clips, names, height);
-  if (tint) for (const material of actor.materials) material.color.multiply(new THREE.Color(tint));
+  if (tint) for (const material of actor.materials) material.color.multiply(Array.isArray(tint) ? new THREE.Color(...tint) : new THREE.Color(tint));
+  if (paint) {
+    for (const material of actor.materials) {
+      Object.assign(material, { map: null, vertexColors: false });
+      material.color.set(paint);
+    }
+  }
+  if (ghostly) for (const material of actor.materials) Object.assign(material, { transparent: true, opacity: 0.6 });
   decorate?.(actor);
   return actor;
 }
@@ -256,6 +306,7 @@ export async function warmUp(engine, sceneryNames) {
 // All scenery uses the same picture, so it can also share one material.
 let sceneryMaterial;
 export async function loadScenery(name) {
+  if (isShape(name)) return makeShape(name);
   const { scene } = await load(`world/${name}.gltf`);
   scene.updateMatrixWorld(true);
   const parts = [];

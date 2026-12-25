@@ -1,75 +1,75 @@
-// Turns the design in map.js into 3D objects, and answers "can I walk here?".
+// Draws the world that worldgen.js designed, and answers "can I walk here?".
 import * as THREE from 'three';
 import { loadScenery } from './assets.js';
-import { ARCHIVE, AREAS, BOUNDS, BUILDINGS, LAVA, NATURE, PLACES, PROPS, areaAt, distanceToRoad } from './map.js';
+import { AREAS, BOARD, SIZE } from './map.js';
+import { createTablet } from './shapes.js';
+import { hash, noise, seededRandom } from './worldgen.js';
 
-// Random numbers that are the same every time, so everyone sees the same world.
-function seededRandom(seed) {
-  let state = seed;
-  return () => {
-    state = (state * 1664525 + 1013904223) % 4294967296;
-    return state / 4294967296;
-  };
-}
+const PIXELS = 1024; // of the ground picture
+const SPAN = 2 * SIZE + 60;   // how much of the world the ground covers
 
-const smooth = (t) => t * t * (3 - 2 * t);
-const hash = (x, z) => {
-  const value = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-  return value - Math.floor(value);
-};
-// Soft random patches, used to break up flat colors.
-function noise(x, z) {
-  const [ix, iz] = [Math.floor(x), Math.floor(z)];
-  const [fx, fz] = [smooth(x - ix), smooth(z - iz)];
-  const top = hash(ix, iz) * (1 - fx) + hash(ix + 1, iz) * fx;
-  const bottom = hash(ix, iz + 1) * (1 - fx) + hash(ix + 1, iz + 1) * fx;
-  return top * (1 - fz) + bottom * fz;
-}
-
-const GROUND = {
-  town: [[126, 168, 82], [116, 157, 76]], meadow: [[108, 162, 72], [94, 148, 64]],
-  ruins: [[126, 128, 104], [108, 112, 94]], archive: [[62, 54, 88], [52, 46, 78]], peak: [[92, 80, 78], [76, 66, 67]],
-};
-const ROAD = { town: [204, 178, 134], meadow: [190, 160, 112], ruins: [160, 148, 122], archive: [104, 92, 138], peak: [124, 106, 96] };
-
-function paintGround() {
-  const size = 1024;
-  const span = 200;
+function paintGround({ areaAt, distanceToRoad }) {
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = PIXELS;
+  canvas.height = PIXELS;
   const context = canvas.getContext('2d');
-  const image = context.createImageData(size, size);
-  for (let row = 0; row < size; row += 1) {
-    for (let column = 0; column < size; column += 1) {
-      const x = (column / size - 0.5) * span + 20;
-      const z = (row / size - 0.5) * span - 26;
-      // Wobbling the position makes the borders between areas look natural.
-      const wobble = (noise(x / 4, z / 4) - 0.5) * 7;
-      const area = areaAt(x + wobble, z + wobble);
-      const edge = (noise(x / 1.5, z / 1.5) - 0.5) * 0.9;
-      const plaza = Math.hypot(x, z) + edge < 8.5;
-      const onRoad = plaza || distanceToRoad(x, z) + edge < 1.7;
-      let color = onRoad ? ROAD[area] : GROUND[area][noise(x / 3, z / 3) > 0.5 ? 1 : 0];
-      if (plaza && (Math.abs(Math.hypot(x, z) % 1.6) < 0.12)) color = [186, 160, 118]; // rings of paving
-      const shade = 0.96 + hash(column, row) * 0.08;
-      const at = (row * size + column) * 4;
-      image.data[at] = color[0] * shade;
-      image.data[at + 1] = color[1] * shade;
-      image.data[at + 2] = color[2] * shade;
-      image.data[at + 3] = 255;
+  const image = context.createImageData(PIXELS, PIXELS);
+  const { data } = image;
+  const place = (pixel) => (pixel / PIXELS - 0.5) * SPAN;
+  const BLOCK = 16;
+  const reach = (BLOCK * SPAN) / PIXELS + 3;
+  const around = [-6, 0, 6].flatMap((x) => [-6, 0, 6].map((z) => [x, z]));
+  for (let top = 0; top < PIXELS; top += BLOCK) {
+    for (let left = 0; left < PIXELS; left += BLOCK) {
+      // Finding the area and the nearest road is slow, so most blocks do it only once:
+      // the ones far from any road, and the ones with a single area around them.
+      const [middleX, middleZ] = [place(left + BLOCK / 2), place(top + BLOCK / 2)];
+      const mayHaveRoad = distanceToRoad(middleX, middleZ) < reach;
+      const area = areaAt(middleX, middleZ);
+      const oneArea = around.every(([x, z]) => areaAt(middleX + x, middleZ + z) === area);
+      for (let row = top; row < top + BLOCK; row += 1) {
+        for (let column = left; column < left + BLOCK; column += 1) {
+          const x = place(column);
+          const z = place(row);
+          let here = area;
+          if (!oneArea) {
+            // Wobbling the position makes the borders between areas look natural.
+            const wobble = (noise(x / 4, z / 4) - 0.5) * 7;
+            here = areaAt(x + wobble, z + wobble);
+          }
+          const { ground, path } = AREAS[here];
+          let color = ground[noise(x / 3, z / 3) > 0.5 ? 1 : 0];
+          if (mayHaveRoad) {
+            const edge = (noise(x / 1.5, z / 1.5) - 0.5) * 0.9;
+            const fromCenter = Math.hypot(x, z);
+            const plaza = fromCenter + edge < 8.5;
+            if (plaza || distanceToRoad(x, z) + edge < 1.7) color = path;
+            if (plaza && fromCenter % 1.6 < 0.12) color = [186, 160, 118]; // rings of paving
+          }
+          const shade = 0.96 + hash(column, row) * 0.08;
+          const at = (row * PIXELS + column) * 4;
+          data[at] = color[0] * shade;
+          data[at + 1] = color[1] * shade;
+          data[at + 2] = color[2] * shade;
+          data[at + 3] = 255;
+        }
+      }
     }
   }
   context.putImageData(image, 0, 0);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(span, span),
-    new THREE.MeshLambertMaterial({ map: texture }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(SPAN, SPAN), new THREE.MeshLambertMaterial({ map: texture }));
   ground.rotation.x = -Math.PI / 2;
-  ground.position.set(20, 0, -26);
   ground.receiveShadow = true;
-  return ground;
+
+  // A small copy for the minimap: one pixel for each unit of the world.
+  const map = document.createElement('canvas');
+  map.width = SPAN;
+  map.height = SPAN;
+  map.getContext('2d').drawImage(canvas, 0, 0, SPAN, SPAN);
+  return { ground, map };
 }
 
 // Glowing cracks between darker crust.
@@ -98,40 +98,61 @@ const matrixAt = (x, z, scale, turn) => new THREE.Matrix4().compose(
 // Draws many copies of a model in one go, which is far faster than one by one.
 // Copies are grouped into squares of the world, so squares off screen are skipped.
 const SQUARE = 24;
-async function addCopies(group, name, allMatrices, shadows = true) {
-  const model = await loadScenery(name);
-  const squares = Map.groupBy(allMatrices, ({ elements }) =>
-    `${Math.floor(elements[12] / SQUARE)},${Math.floor(elements[14] / SQUARE)}`);
-  for (const matrices of squares.values()) addSquare(group, model, matrices, shadows);
-}
-
-function addSquare(group, { parts, material }, matrices, shadows) {
-  for (const { geometry, matrix } of parts) {
-    const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
-    matrices.forEach((place, i) => mesh.setMatrixAt(i, place.clone().multiply(matrix)));
-    mesh.castShadow = shadows;
-    mesh.receiveShadow = shadows;
-    mesh.matrixAutoUpdate = false; // it never moves
-    mesh.computeBoundingSphere();
-    group.add(mesh);
+const snow = new THREE.MeshLambertMaterial({ color: '#dfeef6' });
+const isSnowy = ({ model, area }) => area === 'frost' && model.startsWith('tree');
+async function addCopies(group, objects) {
+  const [{ model, shadows }] = objects;
+  const { parts, material } = await loadScenery(model);
+  const squares = Map.groupBy(objects, ({ x, z }) => `${Math.floor(x / SQUARE)},${Math.floor(z / SQUARE)}`);
+  for (const copies of squares.values()) {
+    for (const { geometry, matrix } of parts) {
+      const mesh = new THREE.InstancedMesh(geometry, isSnowy(objects[0]) ? snow : material, copies.length);
+      copies.forEach(({ x, z, scale, turn, area }, i) => {
+        mesh.setMatrixAt(i, matrixAt(x, z, scale, turn).multiply(matrix));
+        if (!isSnowy(objects[0])) mesh.setColorAt(i, new THREE.Color(...(AREAS[area].tint ?? [1, 1, 1])));
+      });
+      mesh.castShadow = shadows;
+      mesh.receiveShadow = shadows;
+      mesh.matrixAutoUpdate = false; // it never moves
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+    }
   }
 }
 
-export async function buildWorld(spawns) {
+// Forest and mountains all around, as a natural edge to the world.
+function createBorder({ areaAt }) {
+  const random = seededRandom(7);
+  const border = [];
+  for (let layer = 0; layer < 5; layer += 1) {
+    const edge = SIZE + 3 + layer * 5;
+    const add = (x, z) => {
+      const area = areaAt(x, z);
+      const rocky = ['peak', 'ruins', 'archive', 'desert'].includes(area);
+      const models = rocky ? ['mountain_A', 'mountain_B', 'mountain_C'] : ['trees_A_large', 'trees_B_medium'];
+      // Only the front row is close enough to need shadows.
+      border.push({ model: models[Math.floor(random() * models.length)], area, shadows: layer === 0,
+        x: x + (random() - 0.5) * 2, z: z + (random() - 0.5) * 2,
+        scale: (rocky ? 3 : 2.9) * (0.9 + random() * 0.3), turn: Math.floor(random() * 4) });
+    };
+    for (let along = -edge; along <= edge; along += 5) {
+      add(along, -edge);
+      add(along, edge);
+      if (Math.abs(along) < edge) { add(-edge, along); add(edge, along); }
+    }
+  }
+  return border;
+}
+
+export async function buildWorld(world) {
   const group = new THREE.Group();
-  const colliders = [];
-  const copies = new Map();
-  const place = (name, x, z, scale, turn, radius) => {
-    if (!copies.has(name)) copies.set(name, []);
-    copies.get(name).push(matrixAt(x, z, scale, turn));
-    if (radius) colliders.push({ x, z, radius });
-  };
-  group.add(paintGround());
-  for (const prop of PROPS) place(...prop);
+  const { ground, map } = paintGround(world);
+  group.add(ground);
 
   // Buildings are separate objects, because they fade when the hero is behind them.
-  const buildings = await Promise.all(BUILDINGS.map(async ([name, x, z, scale, turn, radius]) => {
-    const { parts, material } = await loadScenery(name);
+  const isBuilding = ({ model }) => model.startsWith('building_');
+  const buildings = Promise.all(world.objects.filter(isBuilding).map(async ({ model, x, z, scale, turn }) => {
+    const { parts, material } = await loadScenery(model);
     const building = new THREE.Group();
     const own = material.clone();
     for (const { geometry, matrix } of parts) {
@@ -143,105 +164,35 @@ export async function buildWorld(spawns) {
     }
     building.applyMatrix4(matrixAt(x, z, scale, turn));
     group.add(building);
-    colliders.push({ x, z, radius });
-    return { building, material: own, box: new THREE.Box3().setFromObject(building) };
+    return { material: own, box: new THREE.Box3().setFromObject(building) };
   }));
 
-  const random = seededRandom(7);
-  const isFree = (x, z, radius) => distanceToRoad(x, z) > radius + 2.4
-    && spawns.every((spawn) => Math.hypot(spawn.x - x, spawn.z - z) > radius + 4.5)
-    && PLACES.every((spot) => Math.hypot(spot.x - x, spot.z - z) > radius + 3)
-    && LAVA.every(([lx, lz, size]) => Math.hypot(lx - x, lz - z) > radius + size)
-    && colliders.every((other) => Math.hypot(other.x - x, other.z - z) > radius + other.radius + 0.9);
-  for (const [area, { count, models }] of Object.entries(NATURE)) {
-    let placed = 0;
-    for (let attempt = 0; placed < count && attempt < count * 40; attempt += 1) {
-      const x = BOUNDS.minX + random() * (BOUNDS.maxX - BOUNDS.minX);
-      const z = BOUNDS.minZ + random() * (BOUNDS.maxZ - BOUNDS.minZ);
-      const [name, scale, radius] = models[Math.floor(random() * models.length)];
-      if (areaAt(x, z) !== area || !isFree(x, z, radius)) continue;
-      if (area === 'town' && Math.hypot(x, z) < 11) continue;
-      place(name, x, z, scale * (0.85 + random() * 0.35), random() * 4, radius);
-      placed += 1;
-    }
+  for (const { x, z, scale } of world.objects.filter(({ model }) => model === 'tablet')) {
+    const tablet = createTablet(3 * scale);
+    tablet.position.set(x, 0, z);
+    group.add(tablet);
   }
 
-  // Forest and mountains all around, as a natural edge to the world.
-  const border = new Map();
-  for (let layer = 0; layer < 5; layer += 1) {
-    const out = 3 + layer * 5;
-    const [left, right, top, bottom] = [BOUNDS.minX - out, BOUNDS.maxX + out, BOUNDS.minZ - out, BOUNDS.maxZ + out];
-    const edge = (x, z) => {
-      const [px, pz] = [x + (random() - 0.5) * 2, z + (random() - 0.5) * 2];
-      const rocky = ['peak', 'ruins', 'archive'].includes(areaAt(x, z));
-      const name = rocky ? ['mountain_A', 'mountain_B', 'mountain_C'][Math.floor(random() * 3)]
-        : ['trees_A_large', 'trees_B_medium', 'trees_A_large'][Math.floor(random() * 3)];
-      // The outer rows only fill the background, so they get no shadows.
-      const list = layer ? border : copies;
-      if (!list.has(name)) list.set(name, []);
-      list.get(name).push(matrixAt(px, pz, (rocky ? 3 : 2.9) * (0.9 + random() * 0.3), Math.floor(random() * 4)));
-    };
-    for (let x = left; x <= right; x += 5) { edge(x, top); edge(x, bottom); }
-    for (let z = top + 5; z < bottom; z += 5) { edge(left, z); edge(right, z); }
-  }
-  addArchive(group, colliders);
-  await Promise.all([
-    ...[...copies].map(([name, matrices]) => addCopies(group, name, matrices)),
-    ...[...border].map(([name, matrices]) => addCopies(group, name, matrices, false))]);
+  const others = world.objects.filter((object) => !isBuilding(object) && object.model !== 'tablet')
+    .map((object) => ({ ...object, shadows: true }));
+  const copies = Map.groupBy([...others, ...createBorder(world)], (object) => `${object.model} ${object.shadows} ${isSnowy(object)}`);
+  await Promise.all([...copies.values()].map((objects) => addCopies(group, objects)));
 
   const lava = new THREE.MeshBasicMaterial({ map: paintLava(), toneMapped: false });
-  const rim = new THREE.MeshLambertMaterial({ color: '#3a2b2b' });
-  for (const [x, z, size] of LAVA) {
-    for (const [material, radius, y] of [[rim, size + 0.5, 0.02], [lava, size, 0.04]]) {
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(radius, 9), material);
+  const liquids = { lava: [lava, '#3a2b2b'], water: [new THREE.MeshLambertMaterial({ color: '#3f93a8' }), '#5d6b4c'],
+    ice: [new THREE.MeshLambertMaterial({ color: '#a4dcf4', emissive: '#1d4a60' }), '#f2f8fc'] };
+  for (const { kind, x, z, radius } of world.pools) {
+    const [liquid, rim] = liquids[kind];
+    for (const [material, size, y] of [[new THREE.MeshLambertMaterial({ color: rim }), radius + 0.5, 0.02], [liquid, radius, 0.04]]) {
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(size, 11), material);
       pool.rotation.x = -Math.PI / 2;
       pool.position.set(x, y, z);
       group.add(pool);
     }
-    colliders.push({ x, z, radius: size });
   }
   const board = createBoard();
   group.add(board.object);
-  colliders.push({ x: board.object.position.x, z: board.object.position.z, radius: 0.9 });
-  return { group, colliders, buildings, lava, board };
-}
-
-// Dark stone tablets with glowing rows, like tables in a database.
-let tabletMaterials;
-export function createTablet(height = 3) {
-  if (!tabletMaterials) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 64;
-    canvas.height = 128;
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#241d3d';
-    context.fillRect(0, 0, 64, 128);
-    for (let row = 0; row < 11; row += 1) {
-      context.fillStyle = row ? '#7f6cff' : '#8ff5e6';
-      context.fillRect(7, 8 + row * 11, 9, 4);
-      context.fillRect(20, 8 + row * 11, 12 + ((row * 37) % 26), 4);
-    }
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace;
-    const stone = new THREE.MeshLambertMaterial({ color: '#2b2347' });
-    const face = new THREE.MeshBasicMaterial({ map, toneMapped: false });
-    tabletMaterials = [face, stone, stone, stone, face, stone]; // the two sides facing the camera
-  }
-  const tablet = new THREE.Mesh(new THREE.BoxGeometry(1.5, height, 0.9), tabletMaterials);
-  tablet.position.y = height / 2 - 0.1;
-  tablet.castShadow = true;
-  const group = new THREE.Group();
-  group.add(tablet);
-  return group;
-}
-
-function addArchive(group, colliders) {
-  for (const [x, z, height] of ARCHIVE) {
-    const tablet = createTablet(height);
-    tablet.position.set(x, 0, z);
-    group.add(tablet);
-    colliders.push({ x, z, radius: 1 });
-  }
+  return { group, lava, board, map, buildings: await buildings, colliders: world.solid };
 }
 
 // The leaderboard in town. It shows the real top players.
@@ -267,7 +218,7 @@ function createBoard() {
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.56), new THREE.MeshBasicMaterial({ map: texture }));
   paper.position.set(0, 1.75, 0.08);
   object.add(paper);
-  object.position.set(-6.2, 0, -5.2);
+  object.position.set(BOARD.x, 0, BOARD.z);
   object.rotation.y = Math.PI / 4; // towards the camera
 
   function write(players) {
@@ -294,15 +245,15 @@ function createBoard() {
 // Pushes a position out of anything solid, so the hero slides along walls.
 export function resolveCollisions(position, colliders, radius = 0.4) {
   for (const other of colliders) {
+    const minimum = other.radius + radius;
     const [dx, dz] = [position.x - other.x, position.z - other.z];
-    const [distance, minimum] = [Math.hypot(dx, dz), other.radius + radius];
+    if (Math.abs(dx) >= minimum || Math.abs(dz) >= minimum) continue; // nearly all of them
+    const distance = Math.hypot(dx, dz);
     if (distance >= minimum) continue;
     const push = distance > 0.001 ? (minimum - distance) / distance : 0;
     position.x += distance > 0.001 ? dx * push : minimum;
     position.z += dz * push;
   }
-  position.x = THREE.MathUtils.clamp(position.x, BOUNDS.minX, BOUNDS.maxX);
-  position.z = THREE.MathUtils.clamp(position.z, BOUNDS.minZ, BOUNDS.maxZ);
+  position.x = THREE.MathUtils.clamp(position.x, -SIZE, SIZE);
+  position.z = THREE.MathUtils.clamp(position.z, -SIZE, SIZE);
 }
-
-export { AREAS };

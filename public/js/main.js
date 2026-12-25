@@ -7,9 +7,10 @@ import { Battle } from './world/battle.js';
 import { Effects } from './world/effects.js';
 import { Engine } from './world/engine.js';
 import { Explore } from './world/explore.js';
-import { AREAS, START, areaAt } from './world/map.js';
+import { AREAS, START } from './world/map.js';
 import { buildWorld } from './world/scenery.js';
 import { Sound } from './world/sound.js';
+import { generateWorld } from './world/worldgen.js';
 import { characterView, ledgerView } from './views/character.js';
 import { forgeView } from './views/forge.js';
 import { inventoryView } from './views/inventory.js';
@@ -23,6 +24,7 @@ const engine = new Engine($('world'));
 const effects = new Effects(engine);
 const sound = new Sound();
 const battles = new Battle({ engine, effects, sound });
+const world = generateWorld();
 let explore;
 let player;
 let settings;
@@ -217,7 +219,7 @@ async function fight(battle) {
   explore.setVisible(false);
   // Where the monster lives decides how the arena looks, also when a battle is resumed.
   const home = explore.monsters.find(({ spawn }) => spawn._id === battle.spawnId)?.spawn ?? explore.position;
-  const running = battles.run({ battle, player, settings, area: areaAt(home.x, home.z),
+  const running = battles.run({ battle, player, settings, area: world.areaAt(home.x, home.z),
     infos: battle.enemies.map((enemy) => explore.infos.get(enemy.monsterId)) });
   setTimeout(() => fade(false), 60);
   const result = await running;
@@ -231,8 +233,8 @@ async function fight(battle) {
 }
 
 async function returnToWorld() {
-  const [world, board] = await Promise.all([api('GET', '/world'), api('GET', '/leaderboard'), refreshPlayer()]);
-  explore.setSpawns(world);
+  const [state, board] = await Promise.all([api('GET', '/world'), api('GET', '/leaderboard'), refreshPlayer()]);
+  explore.setSpawns(state);
   explore.scenery.board.write(board);
   explore.setVisible(true);
   explore.moveTo(explore.position);
@@ -249,19 +251,19 @@ async function returnToWorld() {
 
 async function enterWorld() {
   await fade(true);
-  const [world, active] = await Promise.all([api('GET', '/world'), api('GET', '/battles/active')]);
-  applySettings(world.settings);
-  explore.position.set((world.position ?? START).x, 0, (world.position ?? START).z);
+  const [state, active] = await Promise.all([api('GET', '/world'), api('GET', '/battles/active')]);
+  applySettings(state.settings);
+  explore.position.set((state.position ?? START).x, 0, (state.position ?? START).z);
   $('title').hidden = true;
   await returnToWorld();
   if (active) {
     await fight(active);
     return;
   }
-  explore.area = areaAt(explore.position.x, explore.position.z);
+  explore.area = world.areaAt(explore.position.x, explore.position.z);
   showArea(explore.area);
   fade(false);
-  if (!world.position) showMessage('Move with WASD or by clicking. Follow the road east to find your first Goblin.');
+  if (!state.position) showMessage('Move with WASD or by clicking. Leave town in any direction to find your first Goblin.');
 }
 
 async function leaveWorld() {
@@ -289,9 +291,9 @@ async function showTitle() {
     $('title-content').replaceChildren(loginView(showTitle));
     return;
   }
-  const world = await api('GET', '/world');
-  applySettings(world.settings);
-  explore.setSpawns(world);
+  const state = await api('GET', '/world');
+  applySettings(state.settings);
+  explore.setSpawns(state);
   $('title-content').replaceChildren(el('div', { class: 'title-menu' },
     el('p', {}, `Welcome back, ${player.name}`),
     actionButton('Play', enterWorld),
@@ -305,10 +307,9 @@ async function showTitle() {
 async function start() {
   const progress = $('title-content').querySelector('.loading > div');
   engine.start();
-  const { spawns } = await fetch('/api/map').then((response) => response.json());
-  const [scenery] = await Promise.all([buildWorld(spawns), preload((part) => { progress.style.width = `${part * 100}%`; })]);
+  const [scenery] = await Promise.all([buildWorld(world), preload((part) => { progress.style.width = `${part * 100}%`; })]);
   engine.scene.add(scenery.group);
-  explore = new Explore({ engine, effects, sound, scenery, events: {
+  explore = new Explore({ engine, effects, sound, world, scenery, events: {
     encounter, use: openPlace, area: showArea, prompt: showPrompt, moved: () => { unsaved = true; } } });
   $('hud-buttons').append(
     actionButton('Menu', () => { if (mode === 'world') openPanel('menu'); }),

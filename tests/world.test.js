@@ -1,18 +1,67 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defeatedSpawns, monsters, playerState, spawnPoints, startApp } from './helpers.js';
+import { AREAS, SEED, SIZE, START } from '../public/js/world/map.js';
+import { generateWorld } from '../public/js/world/worldgen.js';
 
 let app;
 before(async () => { app = await startApp(); });
 after(() => app.stop());
 
-test('every spawn point has a real monster and is inside the world', async () => {
-  const ids = new Set((await monsters.find().toArray()).map((monster) => monster._id));
-  const spawns = await spawnPoints.find().toArray();
-  assert.equal(new Set(spawns.map((spawn) => spawn.monsterId)).size, 6);
-  for (const spawn of spawns) {
-    assert.ok(ids.has(spawn.monsterId));
-    assert.ok(Math.abs(spawn.x) < 90 && Math.abs(spawn.z) < 90);
+test('the database holds exactly the spawn points of the generated world', async () => {
+  const saved = await spawnPoints.find().sort({ _id: 1 }).toArray();
+  const { spawns } = generateWorld();
+  assert.deepEqual(saved, spawns.sort((a, b) => (a._id < b._id ? -1 : 1)));
+
+  const known = new Set((await monsters.find().toArray()).map((monster) => monster._id));
+  const used = new Set(saved.flatMap((spawn) => [spawn.monsterId, ...(spawn.helpers ?? [])]));
+  assert.deepEqual([...used].filter((id) => !known.has(id)), []);
+  assert.equal(used.size, known.size); // every monster lives somewhere
+  assert.ok(saved.some((spawn) => spawn.helpers));
+  assert.ok(saved.every((spawn) => (spawn.helpers ?? []).length <= 3));
+});
+
+test('the same seed gives the same world, and another seed another world', () => {
+  const places = (seed) => JSON.stringify(generateWorld(seed).objects);
+  assert.equal(places(5), places(5));
+  assert.notEqual(places(5), places(6));
+});
+
+// Walks over the whole map in steps of half a unit, like water filling a bath.
+function reachable({ solid }) {
+  const width = SIZE * 4 + 1;
+  const cell = (x, z) => Math.round((x + SIZE) * 2) * width + Math.round((z + SIZE) * 2);
+  const closed = new Uint8Array(width * width);
+  for (const { x, z, radius } of solid) {
+    const reach = radius + 0.4; // the hero's own size
+    for (let dx = -Math.ceil(reach); dx <= reach + 1; dx += 0.5) {
+      for (let dz = -Math.ceil(reach); dz <= reach + 1; dz += 0.5) {
+        const [px, pz] = [Math.round((x + dx) * 2) / 2, Math.round((z + dz) * 2) / 2];
+        if (Math.max(Math.abs(px), Math.abs(pz)) <= SIZE && Math.hypot(px - x, pz - z) < reach) closed[cell(px, pz)] = 1;
+      }
+    }
+  }
+  const todo = [[START.x, START.z]];
+  while (todo.length) {
+    const [x, z] = todo.pop();
+    if (Math.max(Math.abs(x), Math.abs(z)) > SIZE || closed[cell(x, z)]) continue;
+    closed[cell(x, z)] = 2;
+    todo.push([x + 0.5, z], [x - 0.5, z], [x, z + 0.5], [x, z - 0.5]);
+  }
+  return ({ x, z }) => closed[cell(x, z)] === 2;
+}
+
+test('in any world, every area has its boss and every monster can be reached on foot', () => {
+  for (const seed of [SEED, 1, 2, 3, 4]) {
+    const world = generateWorld(seed);
+    const canReach = reachable(world);
+    for (const [area, { boss }] of Object.entries(AREAS)) {
+      if (boss) assert.ok(world.spawns.some((spawn) => spawn.area === area && spawn.monsterId === boss), `${boss} in world ${seed}`);
+    }
+    for (const spawn of world.spawns) {
+      assert.equal(world.areaAt(spawn.x, spawn.z), spawn.area);
+      assert.ok(canReach(spawn), `${spawn._id} in world ${seed}`);
+    }
   }
 });
 
