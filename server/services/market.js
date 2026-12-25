@@ -1,4 +1,5 @@
-// The marketplace. All of it is PostgreSQL; MongoDB only describes the items.
+// The marketplace. PostgreSQL holds the listings and trades; MongoDB describes the items.
+import { itemTemplates } from '../db/mongo.js';
 import { query, transaction } from '../db/postgres.js';
 import { GameError } from '../errors.js';
 import { lockUsableItem } from './inventory.js';
@@ -19,14 +20,59 @@ export async function refreshPriceStats() {
   }
 }
 
-export async function getListings() {
+const PAGE_SIZE = 12;
+const SORTS = {
+  newest: 'l.created_at DESC, l.id DESC',
+  cheapest: 'l.price, l.id',
+  priciest: 'l.price DESC, l.id DESC',
+};
+
+// Searches the market. Names, types and rarities are in MongoDB while prices and
+// sellers are in PostgreSQL, so this first asks MongoDB which items match and
+// then asks PostgreSQL for listings of those items.
+export async function searchListings(userId, filters = {}) {
+  const { search = '', type = '', rarity = '', sort = 'newest', mine = '' } = filters;
+  const page = Number(filters.page ?? 1);
+  if (![search, type, rarity, sort, mine].every((value) => typeof value === 'string') || search.length > 50
+    || !Object.hasOwn(SORTS, sort) || !Number.isInteger(page) || page < 1 || page > 100_000) {
+    throw new GameError(400, 'Invalid search');
+  }
+  const wanted = {};
+  if (search.trim()) wanted.name = { $regex: escapeRegex(search.trim()), $options: 'i' };
+  if (type) wanted.type = type;
+  if (rarity) wanted.rarity = rarity;
+  // null means "any item", so PostgreSQL can skip that check.
+  const templateIds = Object.keys(wanted).length
+    ? (await itemTemplates.find(wanted, { projection: { _id: 1 } }).toArray()).map((item) => item._id)
+    : null;
+
   await refreshPriceStats();
-  const { rows } = await query(
-    `SELECT m.*, s.average_price, s.times_sold
-     FROM active_market m LEFT JOIN item_price_stats s USING (template_id)
-     ORDER BY m.created_at DESC LIMIT 200`);
-  return withTemplates(rows);
+  const conditions = `l.status = 'active'
+    AND ($1::text[] IS NULL OR i.template_id = ANY($1))
+    AND ($2::int IS NULL OR l.seller_id = $2)`;
+  const values = [templateIds, mine === '1' ? userId : null];
+  const [{ rows }, count] = await Promise.all([
+    // SORTS is a fixed list, so no text from the player ever enters the SQL.
+    query(
+      `SELECT l.id AS listing_id, l.item_id, i.template_id, l.price, l.seller_id,
+              u.username AS seller_name, l.created_at, s.average_price, s.times_sold
+       FROM listings l
+       JOIN item_instances i ON i.id = l.item_id
+       JOIN users u ON u.id = l.seller_id
+       LEFT JOIN item_price_stats s ON s.template_id = i.template_id
+       WHERE ${conditions}
+       ORDER BY ${SORTS[sort]} LIMIT ${PAGE_SIZE} OFFSET $3`,
+      [...values, (page - 1) * PAGE_SIZE]),
+    query(
+      `SELECT count(*)::int AS total FROM listings l JOIN item_instances i ON i.id = l.item_id
+       WHERE ${conditions}`, values),
+  ]);
+  const { total } = count.rows[0];
+  return { listings: await withTemplates(rows), total, page, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
+
+// Makes characters such as "." and "*" mean themselves in a search.
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export async function createListing(userId, { itemId, price }) {
   if (!Number.isInteger(itemId) || itemId < 1 || itemId > 2147483647) throw new GameError(400, 'Choose an item');

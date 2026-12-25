@@ -6,18 +6,22 @@ import { GameError } from '../errors.js';
 import { addXp, resolveTurn, rollReward } from '../game/combat.js';
 import { getCharacter } from './characters.js';
 import { lockUsableItem } from './inventory.js';
-
-export const listMonsters = () => monsters.find().sort({ level: 1 }).toArray();
+import { getLivingSpawn, markDefeated } from './world.js';
 
 export const getActiveBattle = (userId) => combatLogs.findOne({ userId, status: 'active' });
 
-export async function startBattle(userId, monsterId) {
-  if (typeof monsterId !== 'string') throw new GameError(400, 'Choose a monster');
+// How players start fights: by meeting a living monster in the world.
+export async function startBattleAtSpawn(userId, spawnId) {
+  const spawn = await getLivingSpawn(userId, spawnId);
+  return startBattle(userId, spawn.monsterId, spawn._id);
+}
+
+export async function startBattle(userId, monsterId, spawnId = null) {
   const monster = await monsters.findOne({ _id: monsterId });
   if (!monster) throw new GameError(404, 'No such monster');
   const player = await getCharacter(userId);
   const battle = {
-    userId, monsterId, status: 'active',
+    userId, monsterId, spawnId, status: 'active',
     playerHp: player.max_hp, playerMaxHp: player.max_hp,
     monsterHp: monster.hp, monsterMaxHp: monster.hp,
     turnNo: 0, turns: [], reward: null, settled: false, startedAt: new Date(),
@@ -128,6 +132,7 @@ export async function settleBattle(battle) {
       [userId, reward.loot]);
     return next.levelsGained;
   });
+  if (status === 'won') await markDefeated(battle);
   await combatLogs.updateOne({ _id: battle._id }, { $set: { settled: true } });
   return levelsGained;
 }

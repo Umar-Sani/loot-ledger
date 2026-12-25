@@ -10,11 +10,14 @@ import { battleRoutes } from './routes/battle.js';
 import { characterRoutes } from './routes/character.js';
 import { inventoryRoutes } from './routes/inventory.js';
 import { marketRoutes } from './routes/market.js';
+import { worldRoutes } from './routes/world.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
+  // Three.js, the 3D library, straight from node_modules.
+  app.use('/vendor/three', express.static(fileURLToPath(new URL('../node_modules/three', import.meta.url))));
   app.use(express.json({ limit: '10kb' }));
 
   // Sessions live in memory, so restarting the server logs everyone out.
@@ -38,6 +41,7 @@ export function createApp() {
   app.use('/api', battleRoutes);
   app.use('/api', marketRoutes);
   app.use('/api', analyticsRoutes);
+  app.use('/api', worldRoutes);
 
   app.use('/api', () => { throw new GameError(404, 'Not found'); });
 

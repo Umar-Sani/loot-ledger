@@ -2,6 +2,7 @@
 // Safe to run again: existing collections are updated, not replaced.
 import { items } from './items.js';
 import { monsters } from './monsters.js';
+import { spawns } from './spawns.js';
 
 // "Flexible" does not mean "anything goes": the essentials are still checked.
 const validators = {
@@ -28,6 +29,17 @@ const validators = {
       loot: { bsonType: 'array', items: { bsonType: 'object', required: ['templateId', 'chance'] } },
     },
   },
+  spawn_points: {
+    bsonType: 'object',
+    required: ['monsterId', 'area', 'x', 'z', 'respawnSeconds'],
+    properties: { x: { bsonType: 'number' }, z: { bsonType: 'number' }, respawnSeconds: { bsonType: 'number', minimum: 1 } },
+  },
+  defeated_spawns: {
+    bsonType: 'object',
+    required: ['userId', 'spawnId', 'expiresAt'],
+    properties: { expiresAt: { bsonType: 'date' } },
+  },
+  player_state: { bsonType: 'object', required: ['updatedAt'] },
   combat_logs: {
     bsonType: 'object',
     required: ['userId', 'monsterId', 'status', 'playerHp', 'monsterHp', 'turnNo', 'turns', 'settled', 'startedAt'],
@@ -62,8 +74,16 @@ export async function createIndexes(db) {
     { name: 'unsettled', partialFilterExpression: { settled: false } });
 }
 
+export async function createWorldIndexes(db) {
+  const defeated = db.collection('defeated_spawns');
+  // One record per player and monster.
+  await defeated.createIndex({ userId: 1, spawnId: 1 }, { name: 'one_per_player', unique: true });
+  // TTL index: MongoDB deletes each record some time after its expiresAt.
+  await defeated.createIndex({ expiresAt: 1 }, { name: 'expire', expireAfterSeconds: 0 });
+}
+
 export async function loadGameData(db) {
-  for (const [name, documents] of [['item_templates', items], ['monsters', monsters]]) {
+  for (const [name, documents] of [['item_templates', items], ['monsters', monsters], ['spawn_points', spawns]]) {
     await db.collection(name).bulkWrite(documents.map((document) => (
       { replaceOne: { filter: { _id: document._id }, replacement: document, upsert: true } })));
   }
@@ -72,5 +92,6 @@ export async function loadGameData(db) {
 export async function setupMongo(db) {
   await createCollections(db);
   await createIndexes(db);
+  await createWorldIndexes(db);
   await loadGameData(db);
 }

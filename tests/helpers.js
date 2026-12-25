@@ -1,18 +1,23 @@
-// Points every test at separate databases, so tests never touch the real game.
-process.env.PG_DATABASE = 'loot_ledger_test';
-process.env.MONGO_DATABASE = 'loot_ledger_test';
+// Gives every test file its own temporary databases. Tests never touch the real
+// game, and the files can run at the same time.
+import { basename } from 'node:path';
 
-const { prepareDatabases } = await import('../scripts/databases.js');
+const name = `loot_ledger_test_${basename(process.argv[1]).split('.')[0]}`;
+process.env.PG_DATABASE = name;
+process.env.MONGO_DATABASE = name;
+
+const { dropDatabases, prepareDatabases } = await import('../scripts/databases.js');
 export const { pool, query, transaction } = await import('../server/db/postgres.js');
-export const { mongo, mongoClient, combatLogs, itemTemplates, monsters } = await import('../server/db/mongo.js');
+export const { mongo, mongoClient, combatLogs, defeatedSpawns, itemTemplates, monsters, playerState, spawnPoints } = await import('../server/db/mongo.js');
 
 export const resetDatabases = () => prepareDatabases({
-  postgresName: 'loot_ledger_test', mongoName: 'loot_ledger_test', reset: true,
+  postgresName: name, mongoName: name, reset: true,
 });
 
 export async function closeDatabases() {
   await pool.end();
   await mongoClient.close();
+  await dropDatabases({ postgresName: name, mongoName: name });
 }
 
 // Adds a player directly in SQL.

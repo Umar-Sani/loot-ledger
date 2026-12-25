@@ -17,13 +17,14 @@
     "demo:race": "node scripts/demo-race.js",
     "demo:deadlock": "node scripts/demo-deadlock.js",
     "benchmark": "node scripts/benchmark.js",
-    "test": "node --test --test-concurrency=1 \"tests/*.test.js\""
+    "test": "node --test --test-concurrency=4 \"tests/*.test.js\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "express": "^5.3.0",
     "express-session": "^1.19.0",
     "mongodb": "^7.10.1",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "three": "^0.188.0"
   }
 }

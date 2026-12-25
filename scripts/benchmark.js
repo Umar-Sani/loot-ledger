@@ -22,7 +22,7 @@ const sqlQueries = {
   'Sales history of one item':
     'SELECT * FROM trades WHERE item_id = 42',
 };
-const indexNames = ['item_owner_idx', 'listing_active_idx', 'trade_buyer_idx', 'trade_seller_idx',
+const indexNames = ['item_owner_idx', 'listing_active_idx', 'listing_price_idx', 'listing_seller_idx', 'trade_buyer_idx', 'trade_seller_idx',
   'trade_item_idx', 'ledger_user_idx'];
 
 const median = (numbers) => [...numbers].sort((a, b) => a - b)[Math.floor(numbers.length / 2)];

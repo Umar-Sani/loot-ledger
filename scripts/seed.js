@@ -6,7 +6,7 @@ import { register } from '../server/services/accounts.js';
 import { startBattle, takeTurn } from '../server/services/battles.js';
 import { getCharacter } from '../server/services/characters.js';
 import { equipItem, getInventory } from '../server/services/inventory.js';
-import { buyListing, createListing, getListings } from '../server/services/market.js';
+import { buyListing, createListing, searchListings } from '../server/services/market.js';
 
 const PASSWORD = 'lootledger'; // for local demo accounts only
 const PLAYERS = [['demo_aria', 'Aria'], ['demo_borin', 'Borin'], ['demo_celeste', 'Celeste'],
@@ -44,7 +44,8 @@ async function trade(userId) {
     await createListing(userId, { itemId: item.id, price });
   }
   const { gold } = await getCharacter(userId);
-  const affordable = (await getListings()).filter((l) => l.seller_id !== userId && l.price <= gold);
+  const affordable = (await searchListings(userId, { sort: pick(['newest', 'cheapest']) })).listings
+    .filter((l) => l.seller_id !== userId && l.price <= gold);
   if (affordable.length && Math.random() < 0.6) await buyListing(userId, pick(affordable).listing_id);
 }
 

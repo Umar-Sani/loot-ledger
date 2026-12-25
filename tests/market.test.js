@@ -100,12 +100,36 @@ test('listings and trades show item details from MongoDB', async () => {
   const seller = await app.player('shop');
   const buyer = await app.player('shopper');
   const { listingId } = await addListing(seller.id, 25, 'chainmail');
-  const listing = (await buyer('GET', '/listings')).body.find((row) => row.listing_id === listingId);
+  const listing = (await buyer('GET', '/listings')).body.listings.find((row) => row.listing_id === listingId);
   assert.deepEqual([listing.template.name, listing.seller_name], ['Chainmail', 'shop']);
   await buyer('POST', `/listings/${listingId}/buy`);
   const trade = (await buyer('GET', '/trades')).body[0];
   assert.deepEqual([trade.side, trade.template.name, trade.other_player], ['Bought', 'Chainmail', 'shop']);
   assert.equal((await seller('GET', '/trades')).body[0].side, 'Sold');
+});
+
+test('the market can be searched, filtered, sorted and paged', async () => {
+  const seller = await app.player('bazaar');
+  const find = async (parameters) => (await seller('GET', `/listings?${new URLSearchParams({ mine: '1', ...parameters })}`)).body;
+  for (let i = 1; i <= 15; i += 1) await addListing(seller.id, i * 10, i <= 3 ? 'health_potion' : 'iron_sword');
+  await addListing(seller.id, 999, 'greater_potion');
+
+  const first = await find({ sort: 'cheapest' });
+  assert.deepEqual([first.total, first.pages, first.listings.length], [16, 2, 12]);
+  const second = await find({ sort: 'cheapest', page: '2' });
+  const prices = [...first.listings, ...second.listings].map((listing) => listing.price);
+  assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
+  assert.equal(new Set([...first.listings, ...second.listings].map((l) => l.listing_id)).size, 16);
+
+  assert.equal((await find({ sort: 'priciest' })).listings[0].price, 999);
+  assert.equal((await find({ search: 'HEALTH' })).total, 4);
+  assert.equal((await find({ type: 'weapon' })).total, 12);
+  assert.equal((await find({ type: 'potion', rarity: 'rare' })).total, 1);
+  assert.equal((await find({ search: '.*' })).total, 0); // not treated as a pattern
+  assert.equal((await find({ rarity: 'mythical' })).total, 0);
+  for (const bad of ['sort=price;DROP', 'page=0', 'page=x', 'type=a&type=b', 'search=a&search=b']) {
+    assert.equal((await seller('GET', `/listings?${bad}`)).status, 400, bad);
+  }
 });
 
 test('every wallet still matches its ledger', async () => {

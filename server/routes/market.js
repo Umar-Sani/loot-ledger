@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { toId } from '../errors.js';
-import { buyListing, cancelListing, createListing, getListings, getTrades } from '../services/market.js';
+import { buyListing, cancelListing, createListing, getTrades, searchListings } from '../services/market.js';
 
 export const marketRoutes = Router();
 
 marketRoutes.get('/listings', async (req, res) => {
-  res.json(await getListings());
+  res.json(await searchListings(req.session.userId, req.query));
 });
 
 marketRoutes.post('/listings', async (req, res) => {

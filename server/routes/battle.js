@@ -1,18 +1,14 @@
 import { Router } from 'express';
-import { getActiveBattle, listMonsters, startBattle, takeTurn } from '../services/battles.js';
+import { getActiveBattle, startBattleAtSpawn, takeTurn } from '../services/battles.js';
 
 export const battleRoutes = Router();
-
-battleRoutes.get('/monsters', async (req, res) => {
-  res.json(await listMonsters());
-});
 
 battleRoutes.get('/battles/active', async (req, res) => {
   res.json(await getActiveBattle(req.session.userId));
 });
 
 battleRoutes.post('/battles', async (req, res) => {
-  res.status(201).json(await startBattle(req.session.userId, req.body?.monsterId));
+  res.status(201).json(await startBattleAtSpawn(req.session.userId, req.body?.spawnId));
 });
 
 battleRoutes.post('/battles/:id/turn', async (req, res) => {
