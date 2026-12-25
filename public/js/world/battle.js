@@ -61,7 +61,8 @@ export class Battle {
     this.engine.scene.add(arena, hero.root, monster.root);
     this.engine.focus.copy(CENTER).setY(1.1);
     this.engine.view = 8;
-    this.engine.wantedView = info.boss ? 4.6 : 3.7;
+    const narrow = window.innerWidth < window.innerHeight ? 1.3 : 1; // phones
+    this.engine.wantedView = (info.boss ? 4.6 : 3.7) * narrow;
 
     this.sound.battle = true;
     this.drawPanel();

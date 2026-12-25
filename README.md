@@ -6,11 +6,22 @@ Players walk around an open world, fight monsters in turn-based battles, win gol
 
 ![The Goblin Meadow](docs/screenshots/world.jpg)
 
-| Battle | Marketplace |
-|---|---|
-| ![Fighting the dragon](docs/screenshots/battle.jpg) | ![The marketplace](docs/screenshots/market.jpg) |
+![The Query Lich attacks with a real SQL query](docs/screenshots/boss.jpg)
 
-**Controls:** move with WASD, the arrow keys or the mouse. Press E to use the marketplace or leaderboard, I for your inventory and Esc for the menu. Walk up to a monster to fight it.
+| Inventory | Marketplace |
+|---|---|
+| ![The inventory](docs/screenshots/inventory.jpg) | ![The marketplace](docs/screenshots/market.jpg) |
+
+**Controls:** move with WASD, the arrow keys or the mouse. Press E to use the marketplace, blacksmith or leaderboard, I for your inventory and Esc for the menu. Walk up to a monster to fight it.
+
+## Fighting
+
+- **You see the enemy's next move.** Defend against a special attack to block 75% of it and strike back at full strength. Defending against a normal attack blocks 40% and strikes back weakly.
+- **Weapons:** melee weapons do 10% more damage. Ranged weapons cannot be dodged and hit flying enemies harder. Magic ignores half of the enemy's defense.
+- **Skills** are strong attacks that need a few turns to recharge. The Ancient Dragon and the Query Lich each drop their own skill the first time you beat them.
+- **Enemies** can dodge, raise their guard or drink potions, depending on the monster.
+- **The blacksmith** in town improves weapons and armor up to +5, for gold.
+- **The Query Lich** (level 12, in the archive along the road past the ruins) attacks with real queries about you: how many items you carry, your rank, the weapon in your hand. The query, its answer and its time appear on screen, and the answer sets the damage.
 
 ## Run it
 
@@ -46,10 +57,10 @@ The demo and benchmark commands use temporary databases and do not touch the gam
 
 | PostgreSQL | MongoDB |
 |---|---|
-| `users`, `characters`, `wallets` | `item_templates`: weapons, armor and potions have different fields |
-| `item_instances`: who owns each item | `monsters`: with embedded abilities and loot |
+| `users`, `characters`, `wallets` | `item_templates`: weapons, armor, potions and skills have different fields |
+| `item_instances`: who owns each item | `monsters`: with embedded abilities, tricks and loot |
 | `listings`, `trades` | `combat_logs`: one document per battle, with every turn embedded |
-| `gold_ledger`, `battle_results` | `spawn_points`: where each monster lives |
+| `gold_ledger`, `battle_results`, `item_enhancements` | `spawn_points`: where each monster lives |
 | | `defeated_spawns`: monsters waiting to return, removed by a TTL index |
 | | `player_state`: position and settings |
 
@@ -60,6 +71,8 @@ They are linked by `template_id` (an item's description) and `battle_id` (a batt
 | Concept | Where |
 |---|---|
 | Transactions, row locks, deadlock prevention | `buy_listing` in [02_functions_triggers.sql](db/sql/02_functions_triggers.sql) |
+| Preventing double payment | `enhance_item`, in the same file |
+| Read-only queries with a limited role and a time limit | `runBossQuery` in [boss-queries.js](server/services/boss-queries.js) |
 | Triggers | The gold ledger, in the same file |
 | Constraints and partial unique indexes | [01_tables.sql](db/sql/01_tables.sql) |
 | Views, materialized view, window functions | [03_views.sql](db/sql/03_views.sql) |
@@ -79,7 +92,7 @@ db/demos/      queries to run during a presentation
 server/        routes (web requests), services (database code), game (combat rules)
 public/        the game in the browser: plain HTML, CSS and JavaScript
   js/world/    the 3D world and battles, drawn with Three.js
-  js/views/    the panels: marketplace, inventory, stats, settings
+  js/views/    the panels: marketplace, blacksmith, inventory, stats, settings
   assets/      3D models
 scripts/       setup, demo data, demos and benchmark
 tests/         automated tests
@@ -92,7 +105,7 @@ docs/          study guide, demo script, benchmark results, screenshots
 
 | Problem | Fix |
 |---|---|
-| The game is slow | Menu, then Settings, then Graphics quality: Low |
+| The game is slow | It lowers its resolution by itself. If that is not enough: Menu, then Settings, then Graphics quality: Low |
 | `failed to connect to the docker API` | Start Docker Desktop and wait until it is ready |
 | `connect ECONNREFUSED 127.0.0.1:27017` | Start the MongoDB service |
 | `password authentication failed` | `.env` was recreated but the old database remains. `docker compose down -v` **deletes all PostgreSQL game data**; run `npm run reset` afterwards |

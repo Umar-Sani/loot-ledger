@@ -34,7 +34,8 @@ export class Engine {
     this.paused = false;              // true while a panel covers the world
     this.speed = 1;                   // above 1 plays battle animations faster
     this.resolution = 1;              // lowered automatically on slow computers
-    this.highestResolution = 1;
+    this.times = [];
+    this.pause = 0;                   // seconds before the resolution may change again
     this.updaters = new Set();
     this.tweens = new Set();
     this.setQuality('medium');
@@ -45,7 +46,9 @@ export class Engine {
     const [pixels, shadow] = { low: [1, 0], medium: [1.5, 1024], high: [2, 2048] }[quality];
     this.pixels = Math.min(window.devicePixelRatio, pixels);
     this.resolution = 1;
-    this.highestResolution = 1;
+    this.times = [];
+    this.before = null;
+    this.pause = 0;
     this.renderer.setPixelRatio(this.pixels);
     // Shadows are half of the drawing work. Except on High, they update every second frame.
     this.renderer.shadowMap.autoUpdate = quality === 'high';
@@ -84,25 +87,34 @@ export class Engine {
     });
   }
 
-  // Keeps the game smooth: when frames take too long, it draws fewer pixels, and
-  // goes back up when there is time to spare.
+  // Keeps the game smooth: when frames take too long, it draws fewer pixels. If that
+  // does not help (a slow screen, or a busy computer), it goes back to a sharp picture.
   watchSpeed(seconds) {
     if (seconds > 0.25) return; // the tab was hidden, or something was loading
-    this.measured = (this.measured ?? 0) + seconds;
-    this.frames = (this.frames ?? 0) + 1;
-    if (this.frames < 60) return;
-    const average = this.measured / this.frames;
-    this.measured = 0;
-    this.frames = 0;
-    let next = this.resolution;
-    if (average > 1 / 45) {
-      // This size was too much, so do not climb back to it.
-      this.highestResolution = Math.max(LOWEST_RESOLUTION, this.resolution - 0.12);
-      next = this.highestResolution;
-    } else if (average < 1 / 56) next = Math.min(this.highestResolution, this.resolution + 0.06);
-    if (Math.abs(next - this.resolution) < 0.01) return;
-    this.resolution = next;
-    this.renderer.setPixelRatio(this.pixels * next);
+    this.times.push(seconds);
+    if (this.times.length < 60) return;
+    const typical = this.times.sort((a, b) => a - b)[30]; // the middle one, so single hitches do not count
+    this.times = [];
+
+    const { before } = this;
+    this.before = null;
+    if (before && typical > before.typical * 0.93) {
+      this.setResolution(before.resolution);
+      this.pause = 20; // about 20 seconds without trying again
+    } else if (this.pause > 0) this.pause -= 1;
+    else if (typical > 1 / 45 && this.resolution > LOWEST_RESOLUTION) {
+      this.before = { typical, resolution: this.resolution };
+      this.setResolution(Math.max(LOWEST_RESOLUTION, this.resolution - 0.13));
+    } else if (typical < 1 / 57 && this.resolution < 1) {
+      // Fast enough: try a sharper picture now and then.
+      this.setResolution(Math.min(1, this.resolution + 0.07));
+      this.pause = 8;
+    }
+  }
+
+  setResolution(resolution) {
+    this.resolution = resolution;
+    this.renderer.setPixelRatio(this.pixels * resolution);
   }
 
   frame(realTime) {

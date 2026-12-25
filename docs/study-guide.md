@@ -58,12 +58,29 @@ No transaction covers both databases here, so the order matters:
 
 You do not need to know the 3D code for the database part. If asked: the server decides the result of each turn, and `public/js/world/battle.js` acts it out.
 
-## 7. The marketplace search: `searchListings` in `server/services/market.js`
+## 7. Enhancing an item: `enhance_item` in `db/sql/02_functions_triggers.sql`
+
+It locks the item, checks its owner and level, takes the gold, raises the level and records it in `item_enhancements`, all in one transaction.
+
+- **What if the player double-clicks?** The request says which level the item had on screen. The second request finds a higher level and is refused, so nobody pays twice. `UNIQUE (item_id, new_level)` guards the same rule in the table.
+- **Where is the price decided?** On the server, in `server/game/enhance.js`. The browser only shows it.
+- **Why is the level in PostgreSQL and not in MongoDB?** The template describes every Iron Sword. The level belongs to one sword, which has one owner.
+
+## 8. The boss that runs queries: `server/services/boss-queries.js`
+
+Each attack is a real query about the player, and its result sets the damage.
+
+- **Could the player change the query?** No. The queries are fixed in the code, and the player's ID is a `$1` parameter.
+- **What if a query contained a mistake that changes data?** It runs in a `READ ONLY` transaction, as the `analyst` role, which may only read. That is two separate protections.
+- **What if a query is slow?** `statement_timeout` stops it after 2 seconds.
+- **What does its ROLLBACK attack do?** It is a MongoDB aggregation that finds the boss's best health in the last turns of this battle. The name is a joke: no transaction is undone.
+
+## 9. The marketplace search: `searchListings` in `server/services/market.js`
 
 - **How is user input kept safe?** Values are `$1` parameters. The sort order cannot be a parameter, so it is chosen from a fixed list in the code.
 - **Where do item names come from?** MongoDB. The search first finds matching item types there, then finds their listings in PostgreSQL.
 
-## 8. Speed: `db/sql/04_indexes.sql`
+## 10. Speed: `db/sql/04_indexes.sql`
 
 Compare it with `docs/benchmark-results.md`.
 
