@@ -1,0 +1,18 @@
+# Demo script (about 5 minutes)
+
+**Before you start:** Docker Desktop and MongoDB are running, `npm run setup` and `npm run seed` are done, and `npm start` is running. Open one normal and one private browser window, and log in as two different demo players. Keep a terminal open in the project folder.
+
+| Time | Do | Say |
+|---|---|---|
+| 0:00 | Show the Character screen | "PostgreSQL records who owns what. MongoDB records what things are and what happened in battle." |
+| 0:30 | Win a battle against the Goblin | "Each turn is added to one MongoDB document. The reward is paid in PostgreSQL." |
+| 1:15 | Open Character again and point at the ledger | "A trigger writes every gold change. The ledger cannot be edited." |
+| 1:45 | List an item in window 1, buy it in window 2 | "The gold, item and trade change in one transaction." |
+| 2:30 | Run `npm run demo:race` | "Ten people buy one sword at once. One succeeds, and no gold is lost or created." |
+| 3:15 | Run `npm run demo:deadlock` | "This is what goes wrong without a fixed locking order, and how we fixed it." |
+| 4:00 | Open `docs/benchmark-results.md` | "The same queries before and after adding indexes." |
+| 4:30 | Show the Rankings screen | "Window functions in PostgreSQL, aggregation pipelines in MongoDB." |
+
+**If asked for more:** `db/demos/two_terminals.sql` shows a buyer waiting on a lock, and `db/demos/reports.sql` and `reports.mongodb.js` have queries to run live.
+
+**Backup plan:** record the demo beforehand in case Docker does not start on the day.

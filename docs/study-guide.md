@@ -1,0 +1,74 @@
+# Study guide
+
+Read the code in this order. After each step, try to answer the questions without looking.
+
+## 1. Tables: `db/sql/01_tables.sql`
+
+- Why is `wallets.gold` protected by a `CHECK`, when the code already checks it? *The database is the last line of defense, whatever the code does.*
+- How is "only one active listing per item" enforced? *With a partial unique index: `UNIQUE (item_id) WHERE status = 'active'`. Old listings are ignored.*
+- Why are used potions marked with `consumed_at` instead of deleted? *Trades refer to them, so deleting them would break the history.*
+
+## 2. Buying an item: `db/sql/02_functions_triggers.sql`
+
+This is the most important code in the project. `buy_listing` does this:
+
+1. Locks the listing with `FOR UPDATE`. A second buyer waits here.
+2. Checks it is still active and does not belong to the buyer.
+3. Locks the item, then both wallets, lowest user ID first.
+4. Checks the buyer's gold.
+5. Moves the gold and the item, closes the listing and records the trade.
+
+- **What if two people click Buy together?** The second waits for the first to commit, then sees the listing is sold.
+- **What if an error happens halfway?** The whole transaction is undone.
+- **Why lock wallets in a fixed order?** If A buys from B while B buys from A, each could hold one wallet and wait for the other: a deadlock. With the same order, one simply waits. Run `npm run demo:deadlock` to see both.
+- **Which isolation level is used?** PostgreSQL's default, Read Committed. With `FOR UPDATE`, the waiting buyer reads the newest version of the row, which is what we need here.
+- **Why a trigger for the ledger?** Every gold change is recorded, even if some code forgets to.
+
+## 3. MongoDB: `db/mongo/`
+
+- **Why not SQL for items?** Weapons have damage, armor has defense and potions heal. One SQL table would have many empty columns.
+- **Why embed turns inside a battle?** They are always read together and a battle is short. Data that grows without limit should not be embedded.
+- **Is anything allowed, then?** No. The `$jsonSchema` rules refuse a weapon without damage, for example.
+
+## 4. A battle turn: `takeTurn` in `server/services/battles.js`
+
+The update asks for the battle *with the turn number we read*. After a double-click, the first request changes the number and the second finds nothing to update. This is **optimistic concurrency**: nobody waits, and conflicts are detected.
+
+- **How is this different from buying?** Buying uses **pessimistic** locking: lock first, then act.
+
+## 5. Paying rewards across two databases: `settleBattle`
+
+No transaction covers both databases here, so the order matters:
+
+1. MongoDB saves the result and reward, with `settled: false`.
+2. PostgreSQL pays it in one transaction, storing `battle_id` as a primary key.
+3. MongoDB is marked `settled: true`.
+
+- **What if the server crashes after step 1?** The next check finds the unsettled battle and pays it.
+- **And after step 2?** It is tried again, but the primary key already exists, so nothing is paid twice.
+- **What is this called?** The operation is *idempotent* (safe to repeat), and the databases are *eventually consistent*.
+
+## 6. Speed: `db/sql/04_indexes.sql`
+
+Compare it with `docs/benchmark-results.md`.
+
+- **Why not index every column?** Each index takes space and slows down inserts and updates.
+- **Why `(buyer_id, traded_at DESC)` together?** The index finds the buyer's trades and already has them in date order, so no sorting is needed.
+- **View or materialized view?** A view runs its query each time. A materialized view stores the result: faster, but out of date until refreshed.
+
+## Terms to know
+
+| Term | Meaning |
+|---|---|
+| ACID | Atomic, Consistent, Isolated, Durable: the guarantees of a transaction |
+| Row lock | Stops others from changing a row until the transaction ends |
+| Deadlock | Two transactions each waiting for the other |
+| Window function | Calculates across related rows without merging them into one |
+| Aggregation pipeline | MongoDB steps such as `$match`, `$group` and `$sort`, run in order |
+| Parameterized query | `$1` placeholders keep user input separate from SQL, preventing SQL injection |
+
+## Practice
+
+1. Follow `db/demos/two_terminals.sql` and watch one buyer wait.
+2. Remove `FOR UPDATE` from step 1 of `buy_listing`, run `npm test`, and see what fails. Restore it afterwards.
+3. Add a new item to `db/mongo/items.js`, run `npm run setup`, and give it to yourself with an SQL `INSERT`. Update the item count in `tests/schema.test.js` too.
