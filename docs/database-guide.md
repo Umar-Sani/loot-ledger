@@ -47,6 +47,27 @@ docker compose exec postgres psql -U loot loot_ledger
 
 End every SQL statement with `;`. If the prompt becomes `loot_ledger-#`, it is still waiting for the `;`. If a long result shows `:` or `(END)`, press `q`.
 
+### PostgreSQL with a mouse: pgAdmin 4
+
+pgAdmin does for PostgreSQL what Compass does for MongoDB. Install the Windows version, open it, right-click **Servers**, then **Register > Server**:
+
+| Field | Value |
+|---|---|
+| Name (General tab) | `LootLedger` |
+| Host | `127.0.0.1` |
+| Port | `5433` |
+| Maintenance database | `loot_ledger` |
+| Username | `loot` |
+| Password | The text after `PG_PASSWORD=` in the file `.env` |
+
+| To do this | Click |
+|---|---|
+| See the rows of a table | **Schemas > public > Tables**, right-click one, **View/Edit Data > All Rows** |
+| Run a query | Right-click the database, **Query Tool**, then F5 |
+| Draw all tables and their links | Right-click the database, **ERD For Database** |
+
+The Query Tool saves an `UPDATE` or `DELETE` immediately, so check the database name at the top first.
+
 ### MongoDB
 
 ```powershell
@@ -659,6 +680,8 @@ db.item_templates.insertOne({ _id: 'broken', name: 'Broken', type: 'weapon', rar
 - **Why two databases?** Gold and items need strict rules and transactions. Items, monsters and battles have different shapes and are read as a whole.
 - **What is the difference between a view and a table?** A view stores a query, not data. A materialized view stores the result as well.
 - **What is the difference between a function and a trigger?** You call a function. A trigger runs by itself when a table changes.
+- **Is `buy_listing` a trigger?** No, it is a function: the game calls it when someone buys. Its two `UPDATE wallets` lines set off the trigger `wallet_ledger`, and PostgreSQL runs that by itself.
+- **What does `set_config('app.gold_reason', ...)` do?** It leaves a note with the reason. A trigger cannot be given values, so it reads the note and saves it in `gold_ledger`.
 - **Which normal form are the tables in?** Third. Each fact is stored once: the username is only in `users`, and other tables use `user_id`.
 - **Is anything stored twice on purpose?** Yes. `wallets.gold` could be calculated from the ledger, but reading it is much faster. The trigger keeps them equal.
 - **What if a query gives an error inside a transaction?** PostgreSQL refuses everything until you type `ROLLBACK`.
@@ -673,7 +696,7 @@ db.item_templates.insertOne({ _id: 'broken', name: 'Broken', type: 'weapon', rar
 | The prompt shows `-#` or `'#` and nothing happens | Type `;` or close the `'`. `Ctrl+C` starts over |
 | `relation "..." does not exist` | Check the name with `\dt`, and the database name in the prompt |
 | `cannot drop columns from view` | `DROP VIEW` first, then create it again |
-| `is being accessed by other users` | Stop the game and close other `psql` windows |
+| `is being accessed by other users` | Stop the game, close other `psql` windows, and disconnect pgAdmin |
 | The game does not show your change | Did you run `npm run setup`, or restart the game? Look in the table in section 4 |
 
 ## A practice plan
@@ -682,4 +705,5 @@ db.item_templates.insertOne({ _id: 'broken', name: 'Broken', type: 'weapon', rar
 2. Say what each table and collection holds, without looking.
 3. Write queries 1 to 7 in section 6, and 1 to 5 in section 8.
 4. In `practice`, do the CRUD examples in section 5, then changes A to F in section 7.
-5. Ask a friend for a random change. First say **which file** and **how it is applied**, then do it.
+5. Do the [practice tasks](practice-tasks.md), which are questions the way sir would ask them.
+6. Ask a friend for a random change. First say **which file** and **how it is applied**, then do it.
