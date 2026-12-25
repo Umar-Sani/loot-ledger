@@ -5,14 +5,18 @@ import { GameError } from '../errors.js';
 
 const STARTING_GOLD = 100;
 
-export async function register({ username, password, characterName }) {
-  if (typeof username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(username)) {
-    throw new GameError(400, 'Username must be 3-20 letters, numbers or underscores');
-  }
+function checkPassword(password) {
   // bcrypt ignores everything after 72 bytes, so longer passwords are refused.
   if (typeof password !== 'string' || password.length < 8 || Buffer.byteLength(password) > 72) {
     throw new GameError(400, 'Password must be 8-72 characters');
   }
+}
+
+export async function register({ username, password, characterName }) {
+  if (typeof username !== 'string' || !/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+    throw new GameError(400, 'Username must be 3-20 letters, numbers or underscores');
+  }
+  checkPassword(password);
   const name = typeof characterName === 'string' ? characterName.trim() : '';
   if (name.length < 3 || name.length > 20) {
     throw new GameError(400, 'Character name must be 3-20 characters');
@@ -49,4 +53,12 @@ export async function login({ username, password }) {
   const valid = rows[0] && await bcrypt.compare(password, rows[0].password_hash);
   if (!valid) throw new GameError(401, 'Wrong username or password');
   return rows[0].id;
+}
+
+// Used only by scripts/set-password.js, on the computer that runs the game.
+export async function setPassword(username, password) {
+  checkPassword(password);
+  const { rowCount } = await query('UPDATE users SET password_hash = $2 WHERE lower(username) = lower($1)',
+    [username, await bcrypt.hash(password, 10)]);
+  if (!rowCount) throw new GameError(404, 'There is no player with that username');
 }

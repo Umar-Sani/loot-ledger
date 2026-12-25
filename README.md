@@ -33,6 +33,7 @@ To play as two people on one computer, open a second, private browser window. Th
 |---|---|
 | `npm start` | Starts the game |
 | `npm test` | Runs all tests on separate test databases |
+| `npm run password -- <username>` | Sets a new password for a player who forgot theirs |
 | `npm run check` | Confirms both databases respond |
 | `npm run demo:race` | Ten players buy the same sword at once |
 | `npm run demo:deadlock` | Causes a deadlock, then shows the fix |
