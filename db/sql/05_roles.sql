@@ -8,4 +8,5 @@ END $$;
 
 GRANT USAGE ON SCHEMA public TO analyst;
 GRANT SELECT ON characters, item_instances, listings, trades, gold_ledger, battle_results,
+                item_enhancements,
                 active_market, leaderboard, item_price_stats TO analyst;

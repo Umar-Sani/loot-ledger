@@ -39,7 +39,9 @@ export async function searchListings(userId, filters = {}) {
   }
   const wanted = {};
   if (search.trim()) wanted.name = { $regex: escapeRegex(search.trim()), $options: 'i' };
-  if (type) wanted.type = type;
+  // Weapons can also be searched by how they fight: melee, ranged or magic.
+  if (['melee', 'ranged', 'magic'].includes(type)) wanted.range = type;
+  else if (type) wanted.type = type;
   if (rarity) wanted.rarity = rarity;
   // null means "any item", so PostgreSQL can skip that check.
   const templateIds = Object.keys(wanted).length
@@ -54,7 +56,7 @@ export async function searchListings(userId, filters = {}) {
   const [{ rows }, count] = await Promise.all([
     // SORTS is a fixed list, so no text from the player ever enters the SQL.
     query(
-      `SELECT l.id AS listing_id, l.item_id, i.template_id, l.price, l.seller_id,
+      `SELECT l.id AS listing_id, l.item_id, i.template_id, i.enhancement, l.price, l.seller_id,
               u.username AS seller_name, l.created_at, s.average_price, s.times_sold
        FROM listings l
        JOIN item_instances i ON i.id = l.item_id

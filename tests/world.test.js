@@ -9,7 +9,7 @@ after(() => app.stop());
 test('every spawn point has a real monster and is inside the world', async () => {
   const ids = new Set((await monsters.find().toArray()).map((monster) => monster._id));
   const spawns = await spawnPoints.find().toArray();
-  assert.equal(new Set(spawns.map((spawn) => spawn.monsterId)).size, 5);
+  assert.equal(new Set(spawns.map((spawn) => spawn.monsterId)).size, 6);
   for (const spawn of spawns) {
     assert.ok(ids.has(spawn.monsterId));
     assert.ok(Math.abs(spawn.x) < 90 && Math.abs(spawn.z) < 90);

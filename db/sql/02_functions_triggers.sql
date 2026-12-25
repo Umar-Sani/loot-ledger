@@ -100,3 +100,47 @@ BEGIN
 
   RETURN v_trade_id;
 END $$;
+
+
+-- FUNCTION: enhance an item by one level. The gold and the item change together
+-- or not at all. The server works out the cost, because rarities are in MongoDB.
+-- p_expected_level is the level the player saw, so a double click pays once.
+--
+--   LL004 not enough gold     LL005 not your item     LL006 listed for sale
+--   LL007 level has changed   LL008 already at the highest level
+CREATE OR REPLACE FUNCTION enhance_item(
+  p_item_id INTEGER, p_user_id INTEGER, p_expected_level INTEGER, p_cost INTEGER)
+RETURNS INTEGER
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_level INTEGER;
+BEGIN
+  -- Same order as buy_listing: first the item, then the wallet.
+  SELECT enhancement INTO v_level FROM item_instances
+  WHERE id = p_item_id AND owner_id = p_user_id AND consumed_at IS NULL FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'You do not have that item' USING ERRCODE = 'LL005';
+  END IF;
+  IF EXISTS (SELECT 1 FROM listings WHERE item_id = p_item_id AND status = 'active') THEN
+    RAISE EXCEPTION 'That item is listed for sale' USING ERRCODE = 'LL006';
+  END IF;
+  IF v_level <> p_expected_level THEN
+    RAISE EXCEPTION 'That item was already enhanced' USING ERRCODE = 'LL007';
+  END IF;
+  IF v_level >= 5 THEN
+    RAISE EXCEPTION 'That item is already at its highest level' USING ERRCODE = 'LL008';
+  END IF;
+
+  PERFORM set_config('app.gold_reason', 'enhanced item #' || p_item_id || ' to +' || v_level + 1, true);
+  UPDATE wallets SET gold = gold - p_cost WHERE user_id = p_user_id AND gold >= p_cost;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'You do not have enough gold' USING ERRCODE = 'LL004';
+  END IF;
+  PERFORM set_config('app.gold_reason', '', true);
+
+  UPDATE item_instances SET enhancement = v_level + 1 WHERE id = p_item_id;
+  INSERT INTO item_enhancements (item_id, user_id, new_level, cost)
+  VALUES (p_item_id, p_user_id, v_level + 1, p_cost);
+  RETURN v_level + 1;
+END $$;

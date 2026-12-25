@@ -11,14 +11,17 @@ const validators = {
     required: ['_id', 'name', 'type', 'rarity'],
     properties: {
       name: { bsonType: 'string' },
-      type: { enum: ['weapon', 'armor', 'potion'] },
+      type: { enum: ['weapon', 'armor', 'potion', 'skill'] },
       rarity: { enum: ['common', 'uncommon', 'rare', 'legendary'] },
     },
     // Each type must have its own field.
     oneOf: [
-      { properties: { type: { enum: ['weapon'] }, damage: { bsonType: 'number', minimum: 1 } }, required: ['damage'] },
+      { properties: { type: { enum: ['weapon'] }, damage: { bsonType: 'number', minimum: 1 },
+        range: { enum: ['melee', 'ranged', 'magic'] } }, required: ['damage', 'range'] },
       { properties: { type: { enum: ['armor'] }, defense: { bsonType: 'number', minimum: 1 } }, required: ['defense'] },
       { properties: { type: { enum: ['potion'] }, heals: { bsonType: 'number', minimum: 1 } }, required: ['heals'] },
+      { properties: { type: { enum: ['skill'] }, power: { bsonType: 'number', minimum: 1 },
+        cooldown: { bsonType: 'number', minimum: 1 } }, required: ['power', 'cooldown'] },
     ],
   },
   monsters: {

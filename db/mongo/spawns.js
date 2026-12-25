@@ -9,4 +9,5 @@ export const spawns = [
   ...group('ruins', 'skeleton', 75, [[30, -38], [40, -46], [50, -36], [56, -50]]),
   ...group('peak', 'orc', 120, [[4, -48], [-10, -54], [-22, -46]]),
   ...group('peak', 'dragon', 300, [[-14, -72]]),
+  ...group('archive', 'query_lich', 600, [[52, -71]]),
 ];

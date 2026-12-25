@@ -36,7 +36,14 @@ CREATE TABLE IF NOT EXISTS item_instances (
   consumed_at   TIMESTAMPTZ,                               -- used potions stay, so history stays valid
   CHECK (consumed_at IS NULL OR equipped_slot IS NULL)
 );
--- At most one equipped weapon and one equipped armor per player.
+-- Added in version 3. Written so that it also upgrades a database made earlier.
+ALTER TABLE item_instances ADD COLUMN IF NOT EXISTS
+  enhancement INTEGER NOT NULL DEFAULT 0 CHECK (enhancement BETWEEN 0 AND 5);
+ALTER TABLE item_instances DROP CONSTRAINT IF EXISTS item_instances_equipped_slot_check;
+ALTER TABLE item_instances ADD CONSTRAINT item_instances_equipped_slot_check
+  CHECK (equipped_slot IN ('weapon', 'armor', 'skill'));
+
+-- At most one equipped weapon, one armor and one skill per player.
 CREATE UNIQUE INDEX IF NOT EXISTS item_one_per_slot
   ON item_instances (owner_id, equipped_slot) WHERE equipped_slot IS NOT NULL;
 
@@ -81,4 +88,15 @@ CREATE TABLE IF NOT EXISTS battle_results (
   gold       INTEGER NOT NULL CHECK (gold >= 0),
   xp         INTEGER NOT NULL CHECK (xp >= 0),
   settled_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- The history of every enhancement bought from the blacksmith.
+CREATE TABLE IF NOT EXISTS item_enhancements (
+  id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  item_id    INTEGER NOT NULL REFERENCES item_instances (id),
+  user_id    INTEGER NOT NULL REFERENCES users (id),
+  new_level  INTEGER NOT NULL CHECK (new_level BETWEEN 1 AND 5),
+  cost       INTEGER NOT NULL CHECK (cost > 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (item_id, new_level)                              -- an item reaches each level once
 );

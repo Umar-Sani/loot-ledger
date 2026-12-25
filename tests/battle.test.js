@@ -1,7 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ObjectId } from 'mongodb';
-import { combatLogs, defeatedSpawns, goldOf, ledgerMismatches, query, startApp } from './helpers.js';
+import { addItem, combatLogs, defeatedSpawns, goldOf, ledgerMismatches, query, startApp } from './helpers.js';
 
 let app;
 let battles;
@@ -12,7 +12,8 @@ before(async () => {
 after(() => app.stop());
 
 const start = async (send, monsterId = 'goblin') => {
-  const spawnId = { goblin: 'meadow_goblin_1', dragon: 'peak_dragon_1' }[monsterId];
+  const spawnId = { goblin: 'meadow_goblin_1', dragon: 'peak_dragon_1',
+    query_lich: 'archive_query_lich_1' }[monsterId];
   return (await send('POST', '/battles', { spawnId })).body;
 };
 const change = (battle, fields) => combatLogs.updateOne({ _id: new ObjectId(battle._id) }, { $set: fields });
@@ -123,6 +124,60 @@ test('losing leaves the monster where it is', async () => {
   await change(battle, { playerHp: 1 });
   await send('POST', `/battles/${battle._id}/turn`, { action: 'attack', turnNo: 0 });
   assert.equal(await defeatedSpawns.countDocuments({ userId: send.id }), 0);
+});
+
+test('every boss query runs for real, read-only, and returns a usable result', async () => {
+  const send = await app.player('scholar');
+  const battle = await start(send, 'query_lich');
+  const { bossQueries, runBossQuery } = await import('../server/services/boss-queries.js');
+  const saved = await combatLogs.findOne({ _id: new ObjectId(battle._id) });
+  for (const id of Object.keys(bossQueries)) {
+    const result = await runBossQuery(id, saved);
+    assert.ok(result.text && result.answer && result.reason && result.milliseconds >= 0, id);
+    if (id === 'rollback') assert.equal(result.restoreTo, saved.monsterHp);
+    else assert.ok(result.multiplier >= 0.8 && result.multiplier <= 1.6, `${id} ${result.multiplier}`);
+  }
+  // Three starting items, and a wooden sword in hand: 2 rows from the cross join.
+  assert.equal((await runBossQuery('count_items', saved)).answer, '3 items');
+  assert.equal((await runBossQuery('cross_join', saved)).hits, 2);
+  assert.equal((await runBossQuery('your_weapon', saved)).weapon, 'wooden_sword');
+});
+
+test('the boss uses its planned query in a turn, and rolls back when weak', async () => {
+  const send = await app.player('challenger');
+  const battle = await start(send, 'query_lich');
+  await change(battle, { intent: { type: 'query', id: 'count_items' }, playerHp: 900, playerMaxHp: 900 });
+  const turn = (turnNo, action = 'attack') => send('POST', `/battles/${battle._id}/turn`, { action, turnNo });
+  const first = (await turn(0)).body.turns[0];
+  assert.equal(first.query.answer, '3 items');
+  assert.equal(first.ability, 'COUNT of the Hoarder');
+
+  await change(battle, { intent: { type: 'query', id: 'rollback' }, monsterHp: 50, playerHp: 900 });
+  const { body } = await turn(1);
+  assert.equal(body.turns[1].monsterHp, first.monsterHp); // back to its health after turn 1
+  assert.equal(body.monsterState.rolledBack, true);
+});
+
+test('skills need to be equipped and ready', async () => {
+  const send = await app.player('skilled');
+  const itemId = await addItem(send.id, 'power_strike');
+  const battle = await start(send);
+  const turn = (turnNo) => send('POST', `/battles/${battle._id}/turn`, { action: 'skill', turnNo });
+  assert.equal((await turn(0)).status, 400);
+  assert.equal((await send('POST', `/items/${itemId}/equip`)).status, 200);
+  await change(battle, { monsterHp: 40, playerHp: 100, intent: { type: 'attack' } });
+  const used = await turn(0);
+  assert.equal(used.body.turns[0].skill, 'power_strike');
+  if (used.body.status === 'active') assert.equal((await turn(1)).status, 409);
+});
+
+test('the first win over a boss always gives its skill', async () => {
+  const send = await app.player('slayer');
+  const battle = await start(send, 'dragon');
+  await change(battle, { monsterHp: 1 });
+  const { body } = await send('POST', `/battles/${battle._id}/turn`, { action: 'attack', turnNo: 0 });
+  assert.ok(body.reward.loot.includes('dragon_breath'));
+  assert.ok(body.lootItems.some((item) => item.name === 'Dragon Breath'));
 });
 
 test('every wallet still matches its ledger', async () => {

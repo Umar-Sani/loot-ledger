@@ -3,7 +3,8 @@ import { ObjectId } from 'mongodb';
 import { combatLogs, itemTemplates, monsters } from '../db/mongo.js';
 import { query, transaction } from '../db/postgres.js';
 import { GameError } from '../errors.js';
-import { addXp, resolveTurn, rollReward } from '../game/combat.js';
+import { addXp, chooseIntent, newMonsterState, resolveTurn, rollReward } from '../game/combat.js';
+import { bossQueries, runBossQuery } from './boss-queries.js';
 import { getCharacter } from './characters.js';
 import { lockUsableItem } from './inventory.js';
 import { getLivingSpawn, markDefeated } from './world.js';
@@ -20,10 +21,12 @@ export async function startBattle(userId, monsterId, spawnId = null) {
   const monster = await monsters.findOne({ _id: monsterId });
   if (!monster) throw new GameError(404, 'No such monster');
   const player = await getCharacter(userId);
+  const monsterState = newMonsterState(monster);
   const battle = {
     userId, monsterId, spawnId, status: 'active',
     playerHp: player.max_hp, playerMaxHp: player.max_hp,
     monsterHp: monster.hp, monsterMaxHp: monster.hp,
+    monsterState, skillCooldown: 0, intent: named(chooseIntent(monster, monster.hp, monsterState)),
     turnNo: 0, turns: [], reward: null, settled: false, startedAt: new Date(),
   };
   try {
@@ -36,9 +39,12 @@ export async function startBattle(userId, monsterId, spawnId = null) {
   return battle;
 }
 
+// Gives a planned query its display name.
+const named = (intent) => (intent?.type === 'query' ? { ...intent, name: bossQueries[intent.id].name } : intent);
+
 export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
   if (!ObjectId.isValid(battleId)) throw new GameError(400, 'Invalid battle');
-  if (!['attack', 'defend', 'potion'].includes(action)) throw new GameError(400, 'Invalid action');
+  if (!['attack', 'defend', 'potion', 'skill'].includes(action)) throw new GameError(400, 'Invalid action');
   if (!Number.isInteger(turnNo)) throw new GameError(400, 'Invalid turn');
 
   const battle = await combatLogs.findOne({ _id: new ObjectId(battleId), userId });
@@ -46,17 +52,24 @@ export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
   if (battle.status !== 'active') throw new GameError(409, 'This battle is over');
   if (battle.turnNo !== turnNo) throw new GameError(409, 'That turn was already played');
 
-  const [player, monster] = await Promise.all([
-    getCharacter(userId), monsters.findOne({ _id: battle.monsterId })]);
+  const [player, monster, queryResult] = await Promise.all([
+    getCharacter(userId), monsters.findOne({ _id: battle.monsterId }),
+    battle.intent?.type === 'query' ? runBossQuery(battle.intent.id, battle) : null]);
+  if (action === 'skill') {
+    if (!player.skill) throw new GameError(400, 'Equip a skill first');
+    if (battle.skillCooldown > 0) throw new GameError(409, `That skill is ready in ${battle.skillCooldown} turns`);
+  }
   const potion = action === 'potion' ? await usePotion(userId, itemId) : null;
 
   let updated;
   try {
-    const { playerHp, monsterHp, status, turn } = resolveTurn({ battle, player, monster, action, potion });
-    const changes = { playerHp, monsterHp, status, turnNo: turn.n };
+    const { turn, ...result } = resolveTurn({ battle, player, monster, action, potion, queryResult });
+    const { status } = result;
+    const changes = { ...result, intent: named(result.intent), turnNo: turn.n };
     if (status !== 'active') {
       changes.finishedAt = new Date();
-      changes.reward = status === 'won' ? rollReward(monster) : { gold: 0, xp: 0, loot: [] };
+      changes.reward = status === 'won'
+        ? rollReward(monster, Math.random, await isFirstWin(userId, monster)) : { gold: 0, xp: 0, loot: [] };
     }
     // Matches only if turnNo has not moved. If two clicks arrive together, one
     // updates the document and the other finds nothing to update.
@@ -74,8 +87,7 @@ export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
     try {
       updated.levelsGained = await settleBattle(updated);
       updated.settled = true;
-      updated.lootNames = (await itemTemplates.find({ _id: { $in: updated.reward.loot } }).toArray())
-        .map((item) => item.name);
+      updated.lootItems = await itemTemplates.find({ _id: { $in: updated.reward.loot } }).toArray();
     } catch (error) {
       // The result is safe in MongoDB, and settlePending() will retry it.
       console.error(`Could not settle battle ${battleId}, will retry:`, error.message);
@@ -83,6 +95,9 @@ export async function takeTurn(userId, battleId, { action, turnNo, itemId }) {
   }
   return updated;
 }
+
+const isFirstWin = async (userId, monster) => Boolean(monster.firstWin)
+  && !await combatLogs.findOne({ userId, monsterId: monster._id, status: 'won' }, { projection: { _id: 1 } });
 
 async function usePotion(userId, itemId) {
   if (!Number.isInteger(itemId) || itemId < 1 || itemId > 2147483647) throw new GameError(400, 'Choose a potion');

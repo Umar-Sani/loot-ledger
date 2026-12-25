@@ -55,12 +55,15 @@ test('MongoDB rejects bad data', async () => {
   await assert.rejects(itemTemplates.insertOne({ _id: 'bad', name: 'Bad', type: 'hat', rarity: 'common', damage: 1 }), { code: 121 });
 });
 
-test('all 20 items and 5 monsters load, and loot points at real items', async () => {
+test('all 31 items and 6 monsters load, and loot points at real items', async () => {
   const ids = new Set((await itemTemplates.find().toArray()).map((item) => item._id));
   const all = await monsters.find().toArray();
-  assert.equal(ids.size, 20);
-  assert.equal(all.length, 5);
-  for (const monster of all) for (const drop of monster.loot) assert.ok(ids.has(drop.templateId), drop.templateId);
+  assert.equal(ids.size, 31);
+  assert.equal(all.length, 6);
+  for (const monster of all) {
+    for (const drop of monster.loot) assert.ok(ids.has(drop.templateId), drop.templateId);
+    if (monster.firstWin) assert.ok(ids.has(monster.firstWin));
+  }
 });
 
 test('the analyst role can read trades but not password hashes', async () => {

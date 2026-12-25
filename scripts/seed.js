@@ -21,14 +21,17 @@ async function fight(userId, monsterId) {
   while (battle.status === 'active') {
     const hurt = battle.playerHp < battle.playerMaxHp * 0.35;
     const potion = hurt && (await getInventory(userId)).find(isPotion);
-    const action = potion ? 'potion' : Math.random() < 0.1 ? 'defend' : 'attack';
+    // Defend against special attacks, as a sensible player would.
+    const special = ['ability', 'query'].includes(battle.intent?.type);
+    const { skill } = await getCharacter(userId);
+    const action = potion ? 'potion' : skill && !battle.skillCooldown ? 'skill' : special ? 'defend' : 'attack';
     battle = await takeTurn(userId, battle._id.toString(),
       { action, turnNo: battle.turnNo, itemId: potion?.id });
   }
 }
 
 async function equipBest(userId) {
-  for (const [type, stat] of [['weapon', 'damage'], ['armor', 'defense']]) {
+  for (const [type, stat] of [['weapon', 'damage'], ['armor', 'defense'], ['skill', 'power']]) {
     const best = (await getInventory(userId))
       .filter((item) => item.template.type === type && !item.listing_id)
       .sort((a, b) => b.template[stat] - a.template[stat])[0];

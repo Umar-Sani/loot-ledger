@@ -11,18 +11,20 @@ export async function getCharacter(userId) {
        FROM users u JOIN characters c ON c.user_id = u.id JOIN wallets w ON w.user_id = u.id
        WHERE u.id = $1`, [userId]),
     query(
-      'SELECT template_id, equipped_slot FROM item_instances WHERE owner_id = $1 AND equipped_slot IS NOT NULL',
+      'SELECT template_id, equipped_slot, enhancement FROM item_instances WHERE owner_id = $1 AND equipped_slot IS NOT NULL',
       [userId]).then((result) => withTemplates(result.rows)),
   ]);
   if (!rows[0]) return null;
   const inSlot = (slot) => equipped.find((item) => item.equipped_slot === slot)?.template ?? null;
   const weapon = inSlot('weapon');
   const armor = inSlot('armor');
+  const skill = inSlot('skill');
   return {
     ...rows[0],
     xpNeeded: xpForNextLevel(rows[0].level),
     weapon,
     armor,
+    skill,
     totalAttack: rows[0].attack + (weapon?.damage ?? 0),
     totalDefense: rows[0].defense + (armor?.defense ?? 0),
   };
