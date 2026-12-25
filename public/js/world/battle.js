@@ -284,7 +284,7 @@ export class Battle {
   shield() {
     this.removeShield();
     this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.25, 24, 16),
-      new THREE.MeshBasicMaterial({ color: '#7fc4ff', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending }));
+      new THREE.MeshBasicMaterial({ color: '#4aa8ff', transparent: true, opacity: 0.32, depthWrite: false }));
     this.bubble.position.copy(HERO_AT).setY(0.95);
     this.engine.scene.add(this.bubble);
     const { bubble } = this;

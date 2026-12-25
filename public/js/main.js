@@ -5,8 +5,8 @@ import { createHero, preload } from './world/assets.js';
 import { Battle } from './world/battle.js';
 import { Effects } from './world/effects.js';
 import { Engine } from './world/engine.js';
-import { AREAS, Explore } from './world/explore.js';
-import { START, areaAt } from './world/map.js';
+import { Explore } from './world/explore.js';
+import { AREAS, START, areaAt } from './world/map.js';
 import { buildWorld } from './world/scenery.js';
 import { Sound } from './world/sound.js';
 import { characterView, ledgerView } from './views/character.js';
@@ -208,12 +208,13 @@ async function fight(battle) {
 }
 
 async function returnToWorld() {
-  const world = await api('GET', '/world');
+  const [world, board] = await Promise.all([api('GET', '/world'), api('GET', '/leaderboard')]);
   explore.setSpawns(world);
+  explore.scenery.board.write(board);
   await refreshPlayer();
   explore.setVisible(true);
   explore.moveTo(explore.position);
-  explore.safe = 2.5;
+  explore.safe = 2.5; // seconds before the next monster may attack
   explore.followHero = true;
   explore.setActive(true);
   engine.view = 9;
@@ -226,10 +227,8 @@ async function returnToWorld() {
 
 async function enterWorld() {
   await fade(true);
-  const [world, active, board] = await Promise.all([
-    api('GET', '/world'), api('GET', '/battles/active'), api('GET', '/leaderboard')]);
+  const [world, active] = await Promise.all([api('GET', '/world'), api('GET', '/battles/active')]);
   applySettings(world.settings);
-  explore.scenery.board.write(board);
   explore.position.set((world.position ?? START).x, 0, (world.position ?? START).z);
   $('title').hidden = true;
   await returnToWorld();

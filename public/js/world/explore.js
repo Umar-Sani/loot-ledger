@@ -2,11 +2,10 @@
 import * as THREE from 'three';
 import { el } from '../ui.js';
 import { createMonster } from './assets.js';
-import { AREAS, BOUNDS, LAVA, PLACES, ROADS, START, areaAt } from './map.js';
+import { BOUNDS, LAVA, PLACES, ROADS, START, areaAt } from './map.js';
 import { resolveCollisions } from './scenery.js';
 
 const HERO_SPEED = 6.4;
-const SAFE_SECONDS = 2.5; // after a battle, so the next monster cannot attack at once
 const KEYS = { w: [-1, -1], arrowup: [-1, -1], s: [1, 1], arrowdown: [1, 1],
   a: [-1, 1], arrowleft: [-1, 1], d: [1, -1], arrowright: [1, -1] };
 const TO_CAMERA = new THREE.Vector3(1, 1.05, 1).normalize();
@@ -365,5 +364,3 @@ export class Explore {
     dot(this.position.x, this.position.z, '#fff', 2.4);
   }
 }
-
-export { AREAS };
